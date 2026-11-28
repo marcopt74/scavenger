@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Scavenger startup script
-# Usage: ./scripts/start.sh [--dev | --prod] [--build] [--port PORT] [--open] [--install]
+# Usage: ./scripts/start.sh [--dev | --prod | --infra] [--build] [--port PORT] [--open] [--install]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -49,7 +49,8 @@ Options:
   --dev           Start in development mode with hot reload (default)
                   Frontend: http://localhost:${VITE_PORT} | Backend API: http://localhost:<port>
   --prod          Start in production mode (serves built UI + API on http://localhost:<port>)
-  --build         Force a fresh production build before starting (implies --prod)
+  --infra         Use the shared infra gateway (http://scavenger.localhost:${INFRA_PORT:-8080})
+  --build         Force a fresh production build before starting (implies --prod unless --infra is set)
   --port <PORT>   Set backend server port (defaults to PORT env/.env or 3001)
   --open          Open Scavenger in your default browser once ready
   --install       Install/update dependencies before starting
@@ -60,6 +61,7 @@ Examples:
   ./scripts/start.sh --open
   ./scripts/start.sh --prod --open
   ./scripts/start.sh --prod --build --port 4000
+  ./scripts/start.sh --infra --open
 EOF
 }
 
@@ -73,8 +75,14 @@ while [[ $# -gt 0 ]]; do
       MODE="prod"
       shift
       ;;
+    --infra)
+      MODE="infra"
+      shift
+      ;;
     --build)
-      MODE="prod"
+      if [[ "$MODE" != "infra" ]]; then
+        MODE="prod"
+      fi
       FORCE_BUILD=true
       shift
       ;;
@@ -188,9 +196,11 @@ check_port_free() {
   fi
 }
 
-check_port_free "$SERVER_PORT" "backend API"
-if [[ "$MODE" == "dev" ]]; then
-  check_port_free "$VITE_PORT" "Vite dev server"
+if [[ "$MODE" != "infra" ]]; then
+  check_port_free "$SERVER_PORT" "backend API"
+  if [[ "$MODE" == "dev" ]]; then
+    check_port_free "$VITE_PORT" "Vite dev server"
+  fi
 fi
 
 # 6. Helper to open the browser once the server is healthy
@@ -225,7 +235,33 @@ open_when_ready() {
 # 7. Start Scavenger
 HEALTH_URL="http://localhost:${SERVER_PORT}/api/health"
 
-if [[ "$MODE" == "prod" ]]; then
+if [[ "$MODE" == "infra" ]]; then
+  if [[ "$FORCE_BUILD" == true ]] || [[ ! -f "$ROOT_DIR/dist/server/server/index.js" ]] || [[ ! -f "$ROOT_DIR/dist/client/index.html" ]]; then
+    info "Building Scavenger for production..."
+    "$PKG_MGR" run build
+  fi
+
+  INFRA_GATEWAY_PORT="${INFRA_PORT:-8080}"
+  INFRA_HEALTH_URL="http://127.0.0.1:${INFRA_GATEWAY_PORT}/_infra/api/health"
+  INFRA_APP_URL="http://scavenger.localhost:${INFRA_GATEWAY_PORT}"
+
+  if command -v curl >/dev/null 2>&1 && curl -fsS "$INFRA_HEALTH_URL" >/dev/null 2>&1; then
+    ok "Scavenger is available via the shared infra gateway."
+    printf "  %sApp & API (infra):%s %s\n" "$DIM" "$RESET" "$INFRA_APP_URL"
+    if [[ "$OPEN_BROWSER" == true ]]; then
+      if command -v open >/dev/null 2>&1; then
+        open "$INFRA_APP_URL" >/dev/null 2>&1 || true
+      elif command -v xdg-open >/dev/null 2>&1; then
+        xdg-open "$INFRA_APP_URL" >/dev/null 2>&1 || true
+      fi
+    fi
+    exit 0
+  else
+    error "Shared infra gateway is not running at ${INFRA_HEALTH_URL}."
+    error "Start it with: ../infra/bin/infra serve"
+    exit 1
+  fi
+elif [[ "$MODE" == "prod" ]]; then
   if [[ "$FORCE_BUILD" == true ]] || [[ ! -f "$ROOT_DIR/dist/server/server/index.js" ]] || [[ ! -d "$ROOT_DIR/dist/client" ]]; then
     info "Building Scavenger for production..."
     "$PKG_MGR" run build
