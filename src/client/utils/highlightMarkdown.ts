@@ -1,3 +1,5 @@
+import type { RepoGlossaryTerm } from '../../shared/types';
+
 export interface MdastNode {
   type: string;
   value?: string;
@@ -8,10 +10,170 @@ export interface MdastNode {
   };
 }
 
+export type SemanticCalloutKind =
+  | 'summary'
+  | 'analogy'
+  | 'example'
+  | 'warning'
+  | 'takeaway'
+  | 'mentor'
+  | 'details';
+
 const STREAMING_TAIL_HIGHLIGHT_RE = /(?<!=)==(?=\S)([^=\n]{2,})$/;
 
 const CALLOUT_LABEL_RE =
-  /^(?:mental model to keep|subtle behavior to notice|mentor note|key takeaway|why this matters|core invariant)\s*:?\s*$/i;
+  /^(?:mental model to keep|subtle behavior to notice|mentor note|key takeaway|why this matters|core invariant|in one sentence|concrete example|worked example|analogy|under the hood)\s*:?\s*$/i;
+
+export function classifyCalloutLabel(rawLabel: string): SemanticCalloutKind | null {
+  const normalized = rawLabel
+    .trim()
+    .toLowerCase()
+    .replace(/[:\s]+$/g, '');
+
+  if (!normalized) return null;
+
+  if (
+    normalized === 'in one sentence' ||
+    normalized === 'tl;dr' ||
+    normalized === 'tldr' ||
+    normalized === 'summary' ||
+    normalized === 'in short'
+  ) {
+    return 'summary';
+  }
+  if (
+    normalized === 'analogy' ||
+    normalized === 'think of it like' ||
+    normalized === 'mental picture' ||
+    normalized === 'everyday analogy'
+  ) {
+    return 'analogy';
+  }
+  if (
+    normalized === 'concrete example' ||
+    normalized === 'worked example' ||
+    normalized === 'example' ||
+    normalized === 'for example' ||
+    normalized === 'real example'
+  ) {
+    return 'example';
+  }
+  if (
+    normalized === 'subtle behavior to notice' ||
+    normalized === 'subtle behavior' ||
+    normalized === 'watch out' ||
+    normalized === 'gotcha' ||
+    normalized === 'common pitfall' ||
+    normalized === 'core invariant' ||
+    normalized === 'edge case'
+  ) {
+    return 'warning';
+  }
+  if (
+    normalized === 'mental model to keep' ||
+    normalized === 'key takeaway' ||
+    normalized === 'takeaway'
+  ) {
+    return 'takeaway';
+  }
+  if (
+    normalized === 'mentor note' ||
+    normalized === 'why this matters' ||
+    normalized === 'design contrast'
+  ) {
+    return 'mentor';
+  }
+  if (
+    normalized === 'under the hood' ||
+    normalized === 'deep dive' ||
+    normalized === 'extra detail' ||
+    normalized === 'implementation detail'
+  ) {
+    return 'details';
+  }
+  return null;
+}
+
+const INLINE_VISUAL_LINE_RE = /^\s*\[\[visual:([A-Za-z0-9_-]+)\]\]\s*$/;
+const INLINE_VISUAL_GLOBAL_RE = /\[\[visual:([A-Za-z0-9_-]+)\]\]/g;
+
+export function extractInlineVisualIds(markdown: string): string[] {
+  if (!markdown) return [];
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  let insideFence = false;
+
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      insideFence = !insideFence;
+      continue;
+    }
+    if (insideFence) continue;
+    const match = line.match(INLINE_VISUAL_LINE_RE);
+    if (match && !seen.has(match[1])) {
+      seen.add(match[1]);
+      ids.push(match[1]);
+    }
+  }
+  return ids;
+}
+
+export type MarkdownVisualSegment =
+  | { type: 'markdown'; content: string }
+  | { type: 'visual'; visualId: string };
+
+/**
+ * Splits markdown prose at standalone `[[visual:vis_xxx]]` anchors (skipping fenced code blocks)
+ * when the referenced visual exists in `availableVisualIds`.
+ */
+export function splitMarkdownByVisualAnchors(
+  markdown: string,
+  availableVisualIds: Set<string>
+): MarkdownVisualSegment[] {
+  if (!markdown || availableVisualIds.size === 0) {
+    return [{ type: 'markdown', content: markdown }];
+  }
+
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const segments: MarkdownVisualSegment[] = [];
+  let buffer: string[] = [];
+  let insideFence = false;
+
+  const flushBuffer = () => {
+    const joined = buffer.join('\n').trim();
+    if (joined) {
+      segments.push({ type: 'markdown', content: joined });
+    }
+    buffer = [];
+  };
+
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      insideFence = !insideFence;
+      buffer.push(line);
+      continue;
+    }
+    if (!insideFence) {
+      const match = line.match(INLINE_VISUAL_LINE_RE);
+      if (match && availableVisualIds.has(match[1])) {
+        flushBuffer();
+        segments.push({ type: 'visual', visualId: match[1] });
+        continue;
+      }
+      // Strip unknown inline visual tokens so raw syntax never leaks
+      if (match) {
+        continue;
+      }
+    }
+    buffer.push(line.replace(INLINE_VISUAL_GLOBAL_RE, (full, id: string) =>
+      availableVisualIds.has(id) ? full : ''
+    ));
+  }
+
+  flushBuffer();
+  return segments.length > 0 ? segments : [{ type: 'markdown', content: '' }];
+}
 
 function createMarkNode(children: MdastNode[], variantIndex: number): MdastNode {
   const variantClass = `highlighter-variant-${(variantIndex % 3) + 1}`;
@@ -377,5 +539,117 @@ export function remarkHighlighter() {
     if (counter.count === 0) {
       applySmartFallbackHighlights(tree, counter);
     }
+  };
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function createGlossaryNode(matchedText: string, entry: RepoGlossaryTerm): MdastNode {
+  return {
+    type: 'glossaryTerm',
+    data: {
+      hName: 'span',
+      hProperties: {
+        className: ['glossary-term'],
+        tabIndex: 0,
+        'data-term': entry.term,
+        'data-definition': entry.plainDefinition,
+        title: entry.plainDefinition,
+      },
+    },
+    children: [{ type: 'text', value: matchedText }],
+  };
+}
+
+/**
+ * Remark plugin that annotates the first occurrence of repository glossary terms
+ * in prose paragraphs/list items with subtle hover/focus definition tooltips.
+ */
+export function createRemarkGlossary(
+  glossary?: RepoGlossaryTerm[],
+  sharedMatchedLower?: Set<string>
+) {
+  const validTerms = (glossary ?? [])
+    .filter((g) => g.term && g.term.trim().length >= 3 && g.plainDefinition)
+    .sort((a, b) => b.term.length - a.term.length);
+
+  return () => (tree: MdastNode) => {
+    if (validTerms.length === 0) return;
+
+    const matchedLower = sharedMatchedLower ?? new Set<string>();
+    const termMatchers = validTerms.map((entry) => ({
+      entry,
+      lower: entry.term.trim().toLowerCase(),
+      regex: new RegExp(`\\b(${escapeRegExp(entry.term.trim())})\\b`, 'i'),
+    }));
+
+    function visit(node: MdastNode, insideContainer: boolean): void {
+      if (
+        node.type === 'code' ||
+        node.type === 'inlineCode' ||
+        node.type === 'link' ||
+        node.type === 'heading' ||
+        node.type === 'highlightMark' ||
+        node.type === 'glossaryTerm' ||
+        !Array.isArray(node.children)
+      ) {
+        return;
+      }
+
+      const nextInContainer =
+        insideContainer || node.type === 'paragraph' || node.type === 'listItem';
+
+      if (nextInContainer) {
+        const nextChildren: MdastNode[] = [];
+        for (const child of node.children) {
+          if (child.type !== 'text' || typeof child.value !== 'string') {
+            visit(child, true);
+            nextChildren.push(child);
+            continue;
+          }
+
+          let remaining = child.value;
+          while (remaining.length > 0) {
+            let bestIdx = -1;
+            let bestLen = 0;
+            let bestMatcher: (typeof termMatchers)[number] | null = null;
+
+            for (const matcher of termMatchers) {
+              if (matchedLower.has(matcher.lower)) continue;
+              const m = matcher.regex.exec(remaining);
+              if (m && m.index !== undefined) {
+                if (bestIdx === -1 || m.index < bestIdx) {
+                  bestIdx = m.index;
+                  bestLen = m[0].length;
+                  bestMatcher = matcher;
+                }
+              }
+            }
+
+            if (!bestMatcher || bestIdx === -1) {
+              nextChildren.push({ type: 'text', value: remaining });
+              break;
+            }
+
+            if (bestIdx > 0) {
+              nextChildren.push({ type: 'text', value: remaining.slice(0, bestIdx) });
+            }
+            const matchedText = remaining.slice(bestIdx, bestIdx + bestLen);
+            matchedLower.add(bestMatcher.lower);
+            nextChildren.push(createGlossaryNode(matchedText, bestMatcher.entry));
+            remaining = remaining.slice(bestIdx + bestLen);
+          }
+        }
+        node.children = nextChildren;
+      } else {
+        for (const child of node.children) {
+          visit(child, false);
+        }
+      }
+    }
+
+    visit(tree, false);
   };
 }

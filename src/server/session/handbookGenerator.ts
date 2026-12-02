@@ -396,8 +396,21 @@ function renderMarkdownToHtml(markdown: string): string {
         quoteLines.push(lines[i].replace(/^\s*>\s?/, ''));
         i += 1;
       }
+      const firstLine = quoteLines[0] ?? '';
+      const labelMatch = firstLine.match(/^\s*\*\*([^*]+?)\*\*/);
+      const rawLabel = labelMatch ? labelMatch[1].trim().toLowerCase().replace(/[:\s]+$/g, '') : '';
+      let calloutClass = '';
+      if (/^(in one sentence|tl;dr|tldr|summary|in short)$/.test(rawLabel)) calloutClass = 'callout-summary';
+      else if (/^(analogy|think of it like|mental picture|everyday analogy)$/.test(rawLabel)) calloutClass = 'callout-analogy';
+      else if (/^(concrete example|worked example|example|for example|real example)$/.test(rawLabel)) calloutClass = 'callout-example';
+      else if (/^(subtle behavior to notice|subtle behavior|watch out|gotcha|common pitfall|core invariant|edge case)$/.test(rawLabel)) calloutClass = 'callout-warning';
+      else if (/^(mental model to keep|key takeaway|takeaway)$/.test(rawLabel)) calloutClass = 'callout-takeaway';
+      else if (/^(mentor note|why this matters|design contrast)$/.test(rawLabel)) calloutClass = 'callout-mentor';
+      else if (/^(under the hood|deep dive|extra detail|implementation detail)$/.test(rawLabel)) calloutClass = 'callout-details';
+
+      const classAttr = calloutClass ? ` class="${calloutClass}"` : '';
       blocks.push(
-        `<blockquote>${quoteLines
+        `<blockquote${classAttr}>${quoteLines
           .map((q) => `<p>${renderInlineMarkdownToHtml(q)}</p>`)
           .join('')}</blockquote>`
       );
@@ -480,6 +493,41 @@ function renderVisualMarkdown(visual: VisualArtifact): string {
     return lines.join('\n');
   }
 
+  if (visual.kind === 'walkthrough') {
+    lines.push(`#### Interactive Walkthrough: ${visual.title}`);
+    if (visual.scenario) {
+      lines.push(`> **Scenario:** ${visual.scenario}`);
+    }
+    if (visual.caption) {
+      lines.push(`*${visual.caption}*`);
+    }
+    lines.push('');
+    for (const step of visual.steps) {
+      lines.push(`##### Step ${step.stepNumber}: ${step.title}`);
+      lines.push(step.summary);
+      if (step.stateBefore || step.stateAfter) {
+        lines.push(
+          `- **State transition:** ${step.stateBefore ? `\`${step.stateBefore}\`` : '—'} → ${step.stateAfter ? `\`${step.stateAfter}\`` : '—'}`
+        );
+      }
+      if (step.filePath) {
+        lines.push(
+          `- **Source:** \`${step.filePath}${step.startLine ? `:L${step.startLine}${step.endLine && step.endLine !== step.startLine ? `-${step.endLine}` : ''}` : ''}\``
+        );
+      }
+      if (step.codeSnippet) {
+        lines.push(`\`\`\`${step.language || 'text'}`);
+        lines.push(step.codeSnippet);
+        lines.push('```');
+      }
+      if (step.whyItMatters) {
+        lines.push(`- **Why this matters:** ${step.whyItMatters}`);
+      }
+      lines.push('');
+    }
+    return lines.join('\n').trim();
+  }
+
   lines.push(`#### Concept Visual: ${visual.title}`);
   if (visual.caption) {
     lines.push(`*${visual.caption}*`);
@@ -545,6 +593,51 @@ function renderVisualHtml(visual: VisualArtifact): string {
     ].join('\n');
   }
 
+  if (visual.kind === 'walkthrough') {
+    const scenarioHtml = visual.scenario
+      ? `<p class="walkthrough-scenario"><strong>Scenario:</strong> ${escapeHtml(visual.scenario)}</p>`
+      : '';
+    const stepsHtml = visual.steps
+      .map((step) => {
+        const stateHtml =
+          step.stateBefore || step.stateAfter
+            ? `<div class="walkthrough-state"><span><strong>Before:</strong> ${escapeHtml(step.stateBefore ?? '—')}</span> → <span><strong>After:</strong> ${escapeHtml(step.stateAfter ?? '—')}</span></div>`
+            : '';
+        const fileHtml = step.filePath
+          ? `<div class="walkthrough-file"><code>${escapeHtml(step.filePath)}${step.startLine ? `:L${step.startLine}${step.endLine && step.endLine !== step.startLine ? `-${step.endLine}` : ''}` : ''}</code></div>`
+          : '';
+        const codeHtml = step.codeSnippet
+          ? `<pre class="code-block" data-lang="${escapeHtml(step.language || 'text')}"><code>${escapeHtml(step.codeSnippet)}</code></pre>`
+          : '';
+        const whyHtml = step.whyItMatters
+          ? `<p class="walkthrough-why"><strong>Why this matters:</strong> ${escapeHtml(step.whyItMatters)}</p>`
+          : '';
+        return [
+          `<div class="walkthrough-step-card">`,
+          `  <div class="walkthrough-step-head"><span class="step-kind-badge">Step ${step.stepNumber}</span><strong>${escapeHtml(step.title)}</strong></div>`,
+          `  <p>${escapeHtml(step.summary)}</p>`,
+          stateHtml,
+          fileHtml,
+          codeHtml,
+          whyHtml,
+          `</div>`,
+        ].join('\n');
+      })
+      .join('\n');
+
+    return [
+      `<figure class="visual-card visual-walkthrough">`,
+      `  <div class="visual-card-header">`,
+      `    <span class="visual-badge badge-walkthrough">Interactive Walkthrough</span>`,
+      `    <h4 class="visual-title">${escapeHtml(visual.title)}</h4>`,
+      `  </div>`,
+      scenarioHtml,
+      `  <div class="walkthrough-steps-list">${stepsHtml}</div>`,
+      captionHtml,
+      `</figure>`,
+    ].join('\n');
+  }
+
   // concept-image
   const mediaHtml = visual.imageDataUrl
     ? `<div class="visual-image-wrap"><img src="${escapeHtml(visual.imageDataUrl)}" alt="${escapeHtml(visual.title)}" loading="lazy" /></div>`
@@ -580,6 +673,99 @@ function renderVisualHtml(visual: VisualArtifact): string {
     captionHtml,
     `</figure>`,
   ].join('\n');
+}
+
+function expandInlineVisualsForMarkdown(
+  markdown: string,
+  visuals: VisualArtifact[]
+): { content: string; remainingVisuals: VisualArtifact[] } {
+  const byId = new Map(visuals.map((v) => [v.id, v]));
+  const usedIds = new Set<string>();
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  let insideFence = false;
+
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      insideFence = !insideFence;
+      out.push(line);
+      continue;
+    }
+    if (!insideFence) {
+      const m = line.match(/^\s*\[\[visual:([A-Za-z0-9_-]+)\]\]\s*$/);
+      if (m) {
+        const matched = byId.get(m[1]);
+        if (matched) {
+          usedIds.add(matched.id);
+          out.push('', renderVisualMarkdown(matched), '');
+        }
+        continue;
+      }
+      out.push(line.replace(/\[\[visual:[A-Za-z0-9_-]+\]\]/g, ''));
+    } else {
+      out.push(line);
+    }
+  }
+
+  return {
+    content: out.join('\n').trim(),
+    remainingVisuals: visuals.filter((v) => !usedIds.has(v.id)),
+  };
+}
+
+function expandInlineVisualsForHtml(
+  markdown: string,
+  visuals: VisualArtifact[]
+): { html: string; remainingVisuals: VisualArtifact[] } {
+  const byId = new Map(visuals.map((v) => [v.id, v]));
+  const usedIds = new Set<string>();
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const segments: Array<{ kind: 'md'; text: string } | { kind: 'vis'; visual: VisualArtifact }> = [];
+  let buffer: string[] = [];
+  let insideFence = false;
+
+  const flush = () => {
+    const joined = buffer.join('\n').trim();
+    if (joined) segments.push({ kind: 'md', text: joined });
+    buffer = [];
+  };
+
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      insideFence = !insideFence;
+      buffer.push(line);
+      continue;
+    }
+    if (!insideFence) {
+      const m = line.match(/^\s*\[\[visual:([A-Za-z0-9_-]+)\]\]\s*$/);
+      if (m) {
+        const matched = byId.get(m[1]);
+        if (matched) {
+          flush();
+          usedIds.add(matched.id);
+          segments.push({ kind: 'vis', visual: matched });
+        }
+        continue;
+      }
+      buffer.push(line.replace(/\[\[visual:[A-Za-z0-9_-]+\]\]/g, ''));
+    } else {
+      buffer.push(line);
+    }
+  }
+  flush();
+
+  const html = segments
+    .map((seg) =>
+      seg.kind === 'vis'
+        ? renderVisualHtml(seg.visual)
+        : `<div class="lesson-prose">${renderMarkdownToHtml(seg.text)}</div>`
+    )
+    .join('\n');
+
+  return {
+    html,
+    remainingVisuals: visuals.filter((v) => !usedIds.has(v.id)),
+  };
 }
 
 function renderCheckInMarkdown(questions: CheckInQuestion[]): string {
@@ -831,7 +1017,8 @@ function generateMarkdownHandbook(session: InternalSession, generatedAt: string)
 
       if (lesson.assistantMessage) {
         const msg = lesson.assistantMessage;
-        const takeaways = extractHighlightedTakeaways(msg.content);
+        const expanded = expandInlineVisualsForMarkdown(msg.content, msg.visuals ?? []);
+        const takeaways = extractHighlightedTakeaways(expanded.content);
         if (takeaways.length > 0) {
           lessonsLines.push('> **Highlighted Key Takeaways:**');
           for (const t of takeaways) {
@@ -840,11 +1027,11 @@ function generateMarkdownHandbook(session: InternalSession, generatedAt: string)
           lessonsLines.push('');
         }
 
-        lessonsLines.push(msg.content.trim());
+        lessonsLines.push(expanded.content);
         lessonsLines.push('');
 
-        if (msg.visuals && msg.visuals.length > 0) {
-          for (const visual of msg.visuals) {
+        if (expanded.remainingVisuals.length > 0) {
+          for (const visual of expanded.remainingVisuals) {
             lessonsLines.push(renderVisualMarkdown(visual));
             lessonsLines.push('');
           }
@@ -1058,7 +1245,10 @@ function generateHtmlHandbook(session: InternalSession, generatedAt: string): st
       ? lessons
           .map((lesson) => {
             const promptText = lesson.userPrompt?.content ?? '';
-            const assistantText = lesson.assistantMessage?.content ?? '';
+            const assistantText = (lesson.assistantMessage?.content ?? '').replace(
+              /\[\[visual:[A-Za-z0-9_-]+\]\]/g,
+              ''
+            );
             const visuals = lesson.assistantMessage?.visuals ?? [];
             const checkIns = lesson.assistantMessage?.checkInQuestions ?? [];
             const nextSteps = lesson.assistantMessage?.suggestedNextSteps ?? [];
@@ -1075,13 +1265,15 @@ function generateHtmlHandbook(session: InternalSession, generatedAt: string): st
                 ].join('\n')
               : '';
 
-            const assistantHtml = lesson.assistantMessage
-              ? `<div class="lesson-prose">${renderMarkdownToHtml(lesson.assistantMessage.content)}</div>`
-              : '';
+            const expandedHtml = lesson.assistantMessage
+              ? expandInlineVisualsForHtml(lesson.assistantMessage.content, visuals)
+              : { html: '', remainingVisuals: [] as VisualArtifact[] };
+
+            const assistantHtml = expandedHtml.html;
 
             const visualsHtml =
-              visuals.length > 0
-                ? `<div class="lesson-visuals">${visuals.map((v) => renderVisualHtml(v)).join('\n')}</div>`
+              expandedHtml.remainingVisuals.length > 0
+                ? `<div class="lesson-visuals">${expandedHtml.remainingVisuals.map((v) => renderVisualHtml(v)).join('\n')}</div>`
                 : '';
 
             const checkInHtml = renderCheckInHtml(checkIns);
@@ -1658,6 +1850,31 @@ function generateHtmlHandbook(session: InternalSession, generatedAt: string): st
       margin: 0 auto;
       border-radius: 0.4rem;
     }
+
+    .lesson-prose blockquote {
+      margin: 0.9rem 0;
+      padding: 0.7rem 0.95rem;
+      border-left: 4px solid var(--accent);
+      background: var(--bg-muted);
+      border-radius: 0 0.45rem 0.45rem 0;
+    }
+
+    .lesson-prose blockquote.callout-analogy { border-left-color: var(--violet); }
+    .lesson-prose blockquote.callout-example { border-left-color: #14b8a6; }
+    .lesson-prose blockquote.callout-warning { border-left-color: var(--amber); }
+    .lesson-prose blockquote.callout-takeaway { border-left-color: var(--emerald); }
+
+    .walkthrough-scenario { margin: 0 0 0.75rem; font-size: 0.92rem; color: var(--text-secondary); }
+    .walkthrough-steps-list { display: flex; flex-direction: column; gap: 0.75rem; }
+    .walkthrough-step-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 0.55rem;
+      padding: 0.85rem 1rem;
+    }
+    .walkthrough-step-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem; }
+    .walkthrough-state { display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: 0.84rem; color: var(--text-secondary); margin: 0.4rem 0; }
+    .walkthrough-why { font-size: 0.86rem; color: var(--text-secondary); margin: 0.4rem 0 0; }
 
     .visual-caption {
       font-size: 0.83rem;

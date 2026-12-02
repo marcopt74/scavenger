@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { tool } from 'ai';
 import { z } from 'zod';
 import { PILLAR_TO_STAGE } from '../../shared/types.js';
@@ -12,6 +13,7 @@ import type {
   TopicMastery,
   UserLevel,
   VisualArtifact,
+  WalkthroughStep,
 } from '../../shared/types.js';
 import { GuardrailViolationError } from '../guardrails/pathGuard.js';
 import { queryKnowledgeMap, scanOrRefreshRepoKnowledge } from '../knowledge/scannerAgent.js';
@@ -453,6 +455,204 @@ export function createAgentTools(session: InternalSession, ctx: ToolContextCallb
           };
         }),
     }),
+
+    render_walkthrough: tool({
+      description:
+        'Render an interactive step-by-step execution walkthrough card tracing a concrete scenario across files over time. Provide grounded repo-relative file paths and line ranges (the server automatically attaches the real read-only code slice for each step) plus concrete stateBefore -> stateAfter values.',
+      inputSchema: z.object({
+        title: z.string().describe('Short walkthrough title (e.g. "Tracing a Chat Turn Through Guardrails").'),
+        scenario: z.string().describe('Concrete starting trigger or input (1 sentence).'),
+        caption: z.string().optional().describe('Optional 1-sentence caption underneath the walkthrough.'),
+        steps: z
+          .array(
+            z.object({
+              title: z.string().describe('Short step heading (3-7 words).'),
+              summary: z.string().describe('1-2 crisp plain-English sentences explaining what happens here.'),
+              filePath: z.string().optional().describe('Repo-relative file path inspected for this step.'),
+              startLine: z.number().int().min(1).optional().describe('1-based starting line number.'),
+              endLine: z.number().int().min(1).optional().describe('1-based ending line number (clamped to max 12 lines).'),
+              symbol: z.string().optional().describe('Optional exported symbol name to auto-locate lines.'),
+              stateBefore: z.string().optional().describe('Concrete data or state entering this step.'),
+              stateAfter: z.string().optional().describe('Concrete data or state leaving this step.'),
+              whyItMatters: z.string().optional().describe('Optional 1-sentence invariant or design rationale.'),
+            })
+          )
+          .min(2)
+          .max(7),
+      }),
+      execute: async ({ title, scenario, caption, steps }) =>
+        runTracked('render_walkthrough', `Built interactive walkthrough: ${title}`, title, async () => {
+          const artifact = await buildWalkthroughArtifact(session, {
+            title,
+            scenario,
+            caption,
+            steps,
+          });
+          ctx.recordVisual(artifact);
+          ctx.emit({ type: 'visual', visual: artifact });
+          return {
+            rendered: true,
+            id: artifact.id,
+            stepCount: artifact.kind === 'walkthrough' ? artifact.steps.length : steps.length,
+            note: `Interactive walkthrough card rendered inline. Reference it naturally or place [[visual:${artifact.id}]] on its own line; do not repeat every step verbatim as a dry list.`,
+          };
+        }),
+    }),
+  };
+}
+
+export interface WalkthroughStepInput {
+  title: string;
+  summary: string;
+  filePath?: string;
+  startLine?: number;
+  endLine?: number;
+  symbol?: string;
+  stateBefore?: string;
+  stateAfter?: string;
+  whyItMatters?: string;
+}
+
+export interface BuildWalkthroughInput {
+  title: string;
+  scenario: string;
+  caption?: string;
+  steps: WalkthroughStepInput[];
+}
+
+function inferWalkthroughLanguage(filePath: string, indexedLanguage?: string): string {
+  if (indexedLanguage && indexedLanguage.trim()) {
+    return indexedLanguage.trim();
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  switch (ext) {
+    case '.ts':
+    case '.tsx':
+    case '.mts':
+    case '.cts':
+      return 'typescript';
+    case '.js':
+    case '.jsx':
+    case '.mjs':
+    case '.cjs':
+      return 'javascript';
+    case '.py':
+      return 'python';
+    case '.go':
+      return 'go';
+    case '.rs':
+      return 'rust';
+    case '.json':
+      return 'json';
+    case '.yml':
+    case '.yaml':
+      return 'yaml';
+    case '.sh':
+    case '.bash':
+    case '.zsh':
+      return 'bash';
+    case '.sql':
+      return 'sql';
+    case '.css':
+    case '.scss':
+      return 'css';
+    default:
+      return 'text';
+  }
+}
+
+function stripLineNumberPrefix(sliceContent: string): string {
+  return sliceContent
+    .split('\n')
+    .map((line) => line.replace(/^\s*\d+\s\|\s?/, ''))
+    .join('\n');
+}
+
+/**
+ * Builds a grounded `walkthrough` VisualArtifact by reading bounded read-only slices
+ * from the repository for every step that cites a file path.
+ */
+export async function buildWalkthroughArtifact(
+  session: InternalSession,
+  input: BuildWalkthroughInput
+): Promise<Extract<VisualArtifact, { kind: 'walkthrough' }>> {
+  const steps: WalkthroughStep[] = [];
+
+  for (let i = 0; i < input.steps.length; i++) {
+    const raw = input.steps[i];
+    const stepNumber = i + 1;
+    let filePath = raw.filePath?.trim() || undefined;
+    let startLine = raw.startLine;
+    let endLine = raw.endLine;
+    let codeSnippet: string | undefined;
+    let language: string | undefined;
+
+    if (filePath) {
+      const fileEntry = session.knowledgeMap?.files.find(
+        (f) => f.path === filePath || f.path.endsWith(`/${filePath}`)
+      );
+
+      if (startLine === undefined && raw.symbol && fileEntry) {
+        const symMatch = fileEntry.exports.find(
+          (e) => e.name.toLowerCase() === raw.symbol!.trim().toLowerCase()
+        );
+        if (symMatch) {
+          startLine = Math.max(1, symMatch.line - 1);
+          endLine = startLine + 9;
+        }
+      }
+
+      const effectiveStart = Math.max(1, startLine ?? 1);
+      const effectiveEnd = Math.min(
+        Math.max(effectiveStart, endLine ?? effectiveStart + 9),
+        effectiveStart + 11
+      );
+
+      try {
+        const slice = await readFileSlice(session.repoPath, {
+          path: filePath,
+          startLine: effectiveStart,
+          endLine: effectiveEnd,
+        });
+        session.observedFiles.add(slice.path);
+        filePath = slice.path;
+        if (!slice.isBinary && slice.content) {
+          startLine = slice.startLine;
+          endLine = slice.endLine;
+          codeSnippet = stripLineNumberPrefix(slice.content);
+          language = inferWalkthroughLanguage(slice.path, fileEntry?.language);
+        }
+      } catch (err) {
+        if (err instanceof GuardrailViolationError) {
+          throw err;
+        }
+        // Non-guardrail file lookup error (e.g., missing file): keep step narrative without snippet
+      }
+    }
+
+    steps.push({
+      stepNumber,
+      title: raw.title.trim(),
+      summary: raw.summary.trim(),
+      filePath,
+      startLine,
+      endLine,
+      symbol: raw.symbol?.trim() || undefined,
+      codeSnippet,
+      language,
+      stateBefore: raw.stateBefore?.trim() || undefined,
+      stateAfter: raw.stateAfter?.trim() || undefined,
+      whyItMatters: raw.whyItMatters?.trim() || undefined,
+    });
+  }
+
+  return {
+    id: `vis_${crypto.randomUUID().slice(0, 8)}`,
+    kind: 'walkthrough',
+    title: input.title.trim(),
+    caption: input.caption?.trim() || undefined,
+    scenario: input.scenario.trim(),
+    steps,
   };
 }
 

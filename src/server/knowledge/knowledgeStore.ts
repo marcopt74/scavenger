@@ -170,6 +170,7 @@ export function toKnowledgeBaseStatus(
     })),
     entryPoints: map.summary.entryPoints.slice(0, 10),
     coreFlows: map.summary.coreFlows.slice(0, 6),
+    glossary: map.summary.glossary?.slice(0, 12),
     errorMessage: options?.errorMessage,
   };
 }

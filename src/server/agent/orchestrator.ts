@@ -89,13 +89,22 @@ export async function runOnboardingTurn(
 
   let fullText = '';
 
+  const recordVisualAndMaybeAnchor = (v: VisualArtifact, isLiveLlmTurn: boolean) => {
+    visuals.push(v);
+    if (isLiveLlmTurn && fullText.trim().length > 0 && !fullText.includes(`[[visual:${v.id}]]`)) {
+      const anchor = `\n\n[[visual:${v.id}]]\n\n`;
+      fullText += anchor;
+      emit({ type: 'text-delta', delta: anchor });
+    }
+  };
+
   try {
     const model = resolveLanguageModel(activeProvider, { sessionKey: session.id });
 
     if (!model) {
       fullText = await runDemoTurn(session, userText, {
         emit,
-        recordVisual,
+        recordVisual: (v) => recordVisualAndMaybeAnchor(v, false),
         recordActivity,
         recordLessonFooter,
         recalibrated,
@@ -104,7 +113,7 @@ export async function runOnboardingTurn(
       const d2Available = await checkD2Available();
       const tools = createAgentTools(session, {
         emit,
-        recordVisual,
+        recordVisual: (v) => recordVisualAndMaybeAnchor(v, true),
         recordActivity,
         recordLessonFooter,
       });

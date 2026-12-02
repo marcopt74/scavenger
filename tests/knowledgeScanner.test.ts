@@ -15,6 +15,7 @@ import {
   resetKnowledgeCache,
 } from '../src/server/knowledge/knowledgeStore.js';
 import {
+  formatKnowledgeMapDigest,
   queryKnowledgeMap,
   scanOrRefreshRepoKnowledge,
 } from '../src/server/knowledge/scannerAgent.js';
@@ -298,5 +299,14 @@ describe('Pre-onboarding Repo Scanner Agent & Persistent Knowledge Base', () => 
     expect(refreshJson.refreshed).toBe(true);
     expect(refreshJson.session.knowledgeStatus?.stats?.indexedFiles).toBe(2);
     expect(refreshJson.session.knowledgeStatus?.lastRefreshTrigger).toBe('manual');
+
+    // Verify fallback glossary & digest formatting
+    const rescan = await scanOrRefreshRepoKnowledge(tempRepoDir, {
+      provider: { provider: 'demo', model: 'local-grounded-demo' },
+      skipLlmSynthesis: true,
+    });
+    expect(rescan.knowledgeMap.summary.glossary?.length).toBeGreaterThan(0);
+    const digest = formatKnowledgeMapDigest(rescan.knowledgeMap);
+    expect(digest).toContain('Repo Glossary (Plain-English Terms)');
   });
 });

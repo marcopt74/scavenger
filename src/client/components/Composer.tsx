@@ -31,8 +31,12 @@ export function deriveComposerProgressCue(options: {
       phaseLabel = 'Inspecting repo';
     } else if (runningActivity.toolName === 'git_inspect') {
       phaseLabel = 'Checking git';
+    } else if (runningActivity.toolName === 'render_walkthrough') {
+      phaseLabel = 'Building walkthrough';
     } else if (
-      ['render_mermaid', 'render_d2', 'generate_concept_visual'].includes(runningActivity.toolName)
+      ['render_diagram', 'render_mermaid', 'render_d2', 'generate_concept_visual'].includes(
+        runningActivity.toolName
+      )
     ) {
       phaseLabel = 'Rendering visual';
     } else if (runningActivity.toolName === 'refresh_knowledge_map') {
@@ -90,6 +94,7 @@ interface ComposerProps {
   streamingText?: string;
   streamingActivities?: ToolActivity[];
   streamingVisuals?: VisualArtifact[];
+  draftRequest?: { id: number; text: string } | null;
   onSend: (text: string) => void;
 }
 
@@ -104,11 +109,27 @@ export function Composer({
   streamingText,
   streamingActivities,
   streamingVisuals,
+  draftRequest,
   onSend,
 }: ComposerProps) {
   const [text, setText] = useState('');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!draftRequest || disabled) return;
+    setText(draftRequest.text);
+    const el = textareaRef.current;
+    if (el) {
+      el.focus();
+      const len = draftRequest.text.length;
+      if (typeof el.setSelectionRange === 'function') {
+        el.setSelectionRange(len, len);
+      }
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+    }
+  }, [draftRequest, disabled]);
 
   useEffect(() => {
     if (!disabled) {

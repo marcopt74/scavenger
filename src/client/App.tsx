@@ -3,6 +3,7 @@ import type {
   ChatMessage,
   CodePeekTarget,
   CorePillarId,
+  ExplanationStyle,
   HandbookExportFormat,
   HealthInfo,
   LearningTopic,
@@ -102,6 +103,7 @@ export function App() {
   const [progressModalOpen, setProgressModalOpen] = useState(false);
   const [graphStudioOpen, setGraphStudioOpen] = useState(false);
   const [codePeekTarget, setCodePeekTarget] = useState<CodePeekTarget | null>(null);
+  const [draftRequest, setDraftRequest] = useState<{ id: number; text: string } | null>(null);
 
   useEffect(() => {
     applyDocumentTheme(theme);
@@ -444,6 +446,17 @@ export function App() {
     }
   }
 
+  async function handleChangeExplanationStyle(style: ExplanationStyle) {
+    if (!session) return;
+    try {
+      const updated = await patchSession(session.id, { explanationStyle: style });
+      setSession(updated);
+      void refreshSessionsCatalog();
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Failed to update explanation style.');
+    }
+  }
+
   async function handleSettingsSaved(next: ProviderSelection, nextHealth: HealthInfo) {
     setHealth(nextHealth);
     setProvider(next);
@@ -481,6 +494,13 @@ export function App() {
     }
     return [...set];
   }, [session]);
+
+  const knownModules = useMemo(
+    () => (session?.knowledgeStatus?.modules ?? []).map((m) => m.id),
+    [session]
+  );
+
+  const glossary = session?.knowledgeStatus?.glossary;
 
   return (
     <div className="app-shell">
@@ -543,6 +563,7 @@ export function App() {
               onOpenGraphStudio={() => setGraphStudioOpen(true)}
               onExportHandbook={(format) => void handleExportHandbook(format)}
               onChangeLevel={handleChangeLevel}
+              onChangeExplanationStyle={handleChangeExplanationStyle}
               onOpenProgressModal={() => {
                 void refreshSessionsCatalog();
                 setProgressModalOpen(true);
@@ -564,8 +585,11 @@ export function App() {
                 streamingVisuals={streamingVisuals}
                 isStreaming={isStreaming}
                 onSelectPrompt={(prompt) => void handleSend(prompt)}
+                onDraftPrompt={(draft) => setDraftRequest({ id: Date.now(), text: draft })}
                 onOpenCodePeek={(target) => setCodePeekTarget(target)}
                 knownFiles={knownFiles}
+                knownModules={knownModules}
+                glossary={glossary}
               />
 
               {chatError && (
@@ -587,6 +611,7 @@ export function App() {
                 streamingText={streamingText}
                 streamingActivities={streamingActivities}
                 streamingVisuals={streamingVisuals}
+                draftRequest={draftRequest}
                 onSend={(prompt) => void handleSend(prompt)}
               />
             </div>
