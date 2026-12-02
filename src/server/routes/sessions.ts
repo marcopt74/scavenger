@@ -6,6 +6,7 @@ import type {
   CodePeekFileResponse,
   CodePeekGitResponse,
   CodePeekLine,
+  ExplanationStyle,
   HandbookExportFormat,
   KnowledgeGraphModuleNode,
   KnowledgeGraphResponse,
@@ -55,6 +56,9 @@ const createSessionSchema = z.object({
 
 const patchSessionSchema = z.object({
   inferredLevel: z.enum(['uncalibrated', 'foundational', 'intermediate', 'advanced']).optional(),
+  explanationStyle: z
+    .enum(['balanced', 'visual-first', 'example-driven', 'architecture-first'])
+    .optional(),
   currentStage: z.number().int().min(0).max(4).optional(),
   provider: providerSchema,
 });
@@ -634,6 +638,7 @@ sessionsRouter.patch('/:id', async (c) => {
 
     updateSessionCalibration(session, {
       inferredLevel: parsed.data.inferredLevel as UserLevel | undefined,
+      explanationStyle: parsed.data.explanationStyle as ExplanationStyle | undefined,
       currentStage: parsed.data.currentStage as OnboardingStage | undefined,
       provider: parsed.data.provider as ProviderSelection | undefined,
     });

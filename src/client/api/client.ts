@@ -7,6 +7,7 @@ import type {
   CopilotDeviceFlowStartResponse,
   CopilotModelsResponse,
   DirectoryBrowseResponse,
+  ExplanationStyle,
   HandbookExportFormat,
   HandbookExportResponse,
   HealthInfo,
@@ -391,6 +392,7 @@ export async function patchSession(
   sessionId: string,
   patch: {
     inferredLevel?: UserLevel;
+    explanationStyle?: ExplanationStyle;
     currentStage?: OnboardingStage;
     provider?: ProviderSelection;
   }

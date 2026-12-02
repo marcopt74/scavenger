@@ -68,6 +68,12 @@ export const STAGE_TO_PILLAR: Record<OnboardingStage, CorePillarId> = {
 
 export type UserLevel = 'uncalibrated' | 'foundational' | 'intermediate' | 'advanced';
 
+export type ExplanationStyle =
+  | 'balanced'
+  | 'visual-first'
+  | 'example-driven'
+  | 'architecture-first';
+
 export type ProviderId =
   | 'agy'
   | 'copilot'
@@ -88,6 +94,7 @@ export interface DiagnosticProfile {
   goal?: string;
   preferredDepth?: string;
   inferredLevel: UserLevel;
+  explanationStyle?: ExplanationStyle;
   completed: boolean;
 }
 
@@ -244,12 +251,19 @@ export interface RepoKnowledgeStats {
   durationMs: number;
 }
 
+export interface RepoGlossaryTerm {
+  term: string;
+  plainDefinition: string;
+  relatedFile?: string;
+}
+
 export interface RepoKnowledgeSummary {
   purpose: string;
   architectureOverview: string;
   entryPoints: RepoEntryPoint[];
   coreFlows: RepoCoreFlow[];
   conventions: string[];
+  glossary?: RepoGlossaryTerm[];
 }
 
 export interface RepoKnowledgeMap {
@@ -294,6 +308,7 @@ export interface KnowledgeBaseStatus {
   }>;
   entryPoints?: RepoEntryPoint[];
   coreFlows?: RepoCoreFlow[];
+  glossary?: RepoGlossaryTerm[];
   errorMessage?: string;
 }
 
@@ -332,6 +347,21 @@ export interface ConceptVisualElement {
   role: string;
 }
 
+export interface WalkthroughStep {
+  stepNumber: number;
+  title: string;
+  summary: string;
+  filePath?: string;
+  startLine?: number;
+  endLine?: number;
+  symbol?: string;
+  codeSnippet?: string;
+  language?: string;
+  stateBefore?: string;
+  stateAfter?: string;
+  whyItMatters?: string;
+}
+
 export type VisualArtifact =
   | {
       id: string;
@@ -362,6 +392,14 @@ export type VisualArtifact =
       svgMarkup?: string;
       isFallback: boolean;
       fallbackReason?: string;
+    }
+  | {
+      id: string;
+      kind: 'walkthrough';
+      title: string;
+      caption?: string;
+      scenario: string;
+      steps: WalkthroughStep[];
     };
 
 export interface ToolActivity {

@@ -4,6 +4,7 @@ import type {
   KnowledgeRefreshTrigger,
   ProviderSelection,
   RepoCoreFlow,
+  RepoGlossaryTerm,
   RepoKnowledgeMap,
   RepoModuleLayer,
   RootReconSummary,
@@ -188,6 +189,8 @@ export async function scanOrRefreshRepoKnowledge(
     await enrichKnowledgeMapWithLlm(staticMap, recon, activeProvider);
   }
 
+  ensureFallbackGlossary(staticMap);
+
   staticMap.stats.durationMs = Date.now() - fullStartTime;
 
   options?.onProgress?.({
@@ -236,6 +239,11 @@ interface LlmSynthesisShape {
     files: string[];
     steps: string[];
   }>;
+  glossary?: Array<{
+    term: string;
+    plainDefinition: string;
+    relatedFile?: string;
+  }>;
 }
 
 async function enrichKnowledgeMapWithLlm(
@@ -273,7 +281,8 @@ async function enrichKnowledgeMapWithLlm(
     `  "architectureOverview": "2-3 sentence architectural mental model explaining how the major layers and modules collaborate",`,
     `  "conventions": ["up to 4 concrete engineering or safety conventions observed"],`,
     `  "modules": [{ "id": "exact module id from input", "role": "concise 1-sentence responsibility of this module" }],`,
-    `  "coreFlows": [{ "id": "flow-slug", "name": "Flow Name", "summary": "1-sentence summary", "files": ["grounded/file/path.ts"], "steps": ["Step 1...", "Step 2..."] }]`,
+    `  "coreFlows": [{ "id": "flow-slug", "name": "Flow Name", "summary": "1-sentence summary", "files": ["grounded/file/path.ts"], "steps": ["Step 1...", "Step 2..."] }],`,
+    `  "glossary": [{ "term": "RepoTermOrConcept", "plainDefinition": "1-sentence plain-English meaning in this codebase", "relatedFile": "optional/grounded/file.ts" }]`,
     `}`,
   ].join('\n');
 
@@ -349,6 +358,34 @@ async function enrichKnowledgeMapWithLlm(
         }
       }
 
+      if (Array.isArray(parsed.glossary) && parsed.glossary.length > 0) {
+        const knownFiles = new Set(map.files.map((f) => f.path));
+        const seenTerms = new Set<string>();
+        const validGlossary: RepoGlossaryTerm[] = [];
+        for (const entry of parsed.glossary.slice(0, 16)) {
+          if (!entry || typeof entry.term !== 'string' || typeof entry.plainDefinition !== 'string') {
+            continue;
+          }
+          const term = entry.term.trim();
+          const plainDefinition = entry.plainDefinition.trim();
+          if (term.length < 3 || term.length > 48 || plainDefinition.length < 10) {
+            continue;
+          }
+          const lower = term.toLowerCase();
+          if (seenTerms.has(lower)) continue;
+          seenTerms.add(lower);
+          const relatedFile =
+            typeof entry.relatedFile === 'string' && knownFiles.has(entry.relatedFile.trim())
+              ? entry.relatedFile.trim()
+              : undefined;
+          validGlossary.push({ term, plainDefinition, relatedFile });
+          if (validGlossary.length >= 12) break;
+        }
+        if (validGlossary.length > 0) {
+          map.summary.glossary = validGlossary;
+        }
+      }
+
       map.scanStrategy = 'hybrid';
     } finally {
       clearTimeout(timer);
@@ -410,6 +447,17 @@ export function formatKnowledgeMapDigest(map: RepoKnowledgeMap): string {
           .join('\n')
       : '- None indexed.';
 
+  const glossaryLines =
+    map.summary.glossary && map.summary.glossary.length > 0
+      ? map.summary.glossary
+          .slice(0, 12)
+          .map(
+            (g) =>
+              `- **${g.term}**: ${g.plainDefinition}${g.relatedFile ? ` (\`${g.relatedFile}\`)` : ''}`
+          )
+          .join('\n')
+      : '';
+
   return [
     `## Pre-Scanned Repository Knowledge Map (${map.stats.indexedFiles} files, ${map.stats.totalModules} modules, ${map.stats.totalSymbols} symbols, ${map.stats.totalEdges} dependency edges${map.headCommit ? `, HEAD @ ${map.headCommit.slice(0, 7)}` : ''})`,
     '',
@@ -427,7 +475,33 @@ export function formatKnowledgeMapDigest(map: RepoKnowledgeMap): string {
     '',
     `### Core Execution Flows`,
     flowLines,
+    ...(glossaryLines ? ['', `### Repo Glossary (Plain-English Terms)`, glossaryLines] : []),
   ].join('\n');
+}
+
+function ensureFallbackGlossary(map: RepoKnowledgeMap): void {
+  if (map.summary.glossary && map.summary.glossary.length > 0) {
+    return;
+  }
+  const seen = new Set<string>();
+  const terms: RepoGlossaryTerm[] = [];
+
+  for (const mod of map.modules.slice(0, 8)) {
+    const cleanName = mod.name.trim();
+    if (cleanName.length >= 3 && cleanName.length <= 48 && !seen.has(cleanName.toLowerCase())) {
+      seen.add(cleanName.toLowerCase());
+      terms.push({
+        term: cleanName,
+        plainDefinition: mod.role || `Module in the ${mod.layer} layer (${mod.files.length} files).`,
+        relatedFile: mod.files[0],
+      });
+    }
+    if (terms.length >= 6) break;
+  }
+
+  if (terms.length > 0) {
+    map.summary.glossary = terms;
+  }
 }
 
 export interface KnowledgeQueryInput {
