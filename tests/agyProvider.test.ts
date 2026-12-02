@@ -119,6 +119,7 @@ if (args.includes('--input-format') && args.includes('stream-json')) {
     const content = parsed?.message?.content || '';
     turnIndex += 1;
     inFlightTurn = true;
+    const delayMs = content.includes('__SLOW_TURN__') ? 650 : 30;
 
     pendingTimer = setTimeout(() => {
       inFlightTurn = false;
@@ -184,7 +185,7 @@ if (args.includes('--input-format') && args.includes('stream-json')) {
           usage: { input_tokens: 42, output_tokens: 8, thinking_tokens: 2, cache_read_tokens: 0, total_tokens: 50 },
         },
       }) + '\\n');
-    }, 30);
+    }, delayMs);
   });
 }
 `;
@@ -400,6 +401,102 @@ describe('Antigravity (agy) provider & Gemini 4 integration', () => {
     // Only ONE mock agy process should have been spawned across both steps
     const invocations = (await fs.readFile(stateFile, 'utf8')).trim().split('\n');
     expect(invocations.length).toBe(1);
+  });
+
+  it('survives stale child SIGTERM exit when a follow-up turn spawns a fresh worker', async () => {
+    process.env.SCAVENGER_AGY_BIN = mockAgyPath;
+    process.env.MOCK_AGY_MODE = 'tool-flow';
+    resetSettingsCache();
+
+    const sessionKey = 'sess_stale_child_race';
+    const model = createAgyLanguageModel({
+      modelId: 'gemini-4-neon-high',
+      sessionKey,
+    });
+
+    const tools = {
+      lookup_module: tool({
+        description: 'Look up a repository module',
+        inputSchema: z.object({ moduleId: z.string() }),
+        execute: async () => ({ files: ['src/server/guardrails/pathGuard.ts'] }),
+      }),
+    };
+
+    // Turn 1: multi-step tool call leaves sentMessageCount = 4 on worker #1
+    const turn1 = streamText({
+      model,
+      system: 'You are Scavenger.',
+      messages: [{ role: 'user', content: 'Explain the guard module.' }],
+      tools,
+      stopWhen: stepCountIs(4),
+    });
+    let turn1Text = '';
+    for await (const delta of turn1.textStream) {
+      turn1Text += delta;
+    }
+    expect(turn1Text).toContain('Verified guard module uses pathGuard.ts');
+
+    // Turn 2: shorter prompt (length 2 <= 4) forces killChild() + new spawn,
+    // while __SLOW_TURN__ delays response past the 500ms SIGTERM grace window of worker #1
+    process.env.MOCK_AGY_MODE = 'ok';
+    const turn2 = streamText({
+      model,
+      system: 'You are Scavenger.',
+      messages: [{ role: 'user', content: 'Follow up __SLOW_TURN__' }],
+      tools,
+      stopWhen: stepCountIs(4),
+    });
+    let turn2Text = '';
+    for await (const delta of turn2.textStream) {
+      turn2Text += delta;
+    }
+
+    disposeAgySessionWorker(sessionKey);
+
+    expect(turn2Text).toContain('Hello from Gemini 4 via agy');
+    const invocations = (await fs.readFile(stateFile, 'utf8')).trim().split('\n');
+    expect(invocations.length).toBe(2);
+  });
+
+  it('does not reuse warm worker when prompt prefix diverges even if prompt length grew', async () => {
+    process.env.SCAVENGER_AGY_BIN = mockAgyPath;
+    process.env.MOCK_AGY_MODE = 'ok';
+    resetSettingsCache();
+
+    const sessionKey = 'sess_prefix_mismatch';
+    const model = createAgyLanguageModel({
+      modelId: 'gemini-4-neon-high',
+      sessionKey,
+    });
+
+    const turn1 = streamText({
+      model,
+      system: 'You are Scavenger.',
+      messages: [{ role: 'user', content: 'Original topic A' }],
+    });
+    for await (const _delta of turn1.textStream) {
+      // consume
+    }
+
+    const turn2 = streamText({
+      model,
+      system: 'You are Scavenger.',
+      messages: [
+        { role: 'user', content: 'Different topic B' },
+        { role: 'assistant', content: 'Some reply' },
+        { role: 'user', content: 'Follow up' },
+      ],
+    });
+    let turn2Text = '';
+    for await (const delta of turn2.textStream) {
+      turn2Text += delta;
+    }
+
+    disposeAgySessionWorker(sessionKey);
+
+    expect(turn2Text).toContain('Hello from Gemini 4 via agy');
+    const invocations = (await fs.readFile(stateFile, 'utf8')).trim().split('\n');
+    expect(invocations.length).toBe(2);
   });
 
   it('initiates agy login via POST /api/settings/agy/login and captures verification URL', async () => {

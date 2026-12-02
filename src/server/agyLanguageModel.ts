@@ -370,6 +370,14 @@ function buildIncrementalPromptText(
   return sections.join('\n\n');
 }
 
+function fingerprintPromptPrefix(messages: readonly V4PromptMessage[]): string {
+  const serialized = messages
+    .filter((m) => m.role !== 'system')
+    .map(serializePromptMessage)
+    .join('\n---\n');
+  return crypto.createHash('sha256').update(serialized).digest('hex');
+}
+
 /**
  * Manages a single warm `agy --input-format stream-json --output-format stream-json` subprocess
  * running inside an isolated empty sandbox directory.
@@ -388,6 +396,7 @@ class AgyStreamWorker {
   private sentMessageCount = 0;
   private lastSystemText = '';
   private lastToolSignature = '';
+  private lastPromptPrefixFingerprint = '';
 
   private activeTurn: {
     onTextDelta: (delta: string) => void;
@@ -413,7 +422,11 @@ class AgyStreamWorker {
       .map((t) => t.name)
       .join(',');
     if (toolSig !== this.lastToolSignature) return false;
-    return options.prompt.length > this.sentMessageCount;
+    if (options.prompt.length <= this.sentMessageCount) return false;
+    const prefixFingerprint = fingerprintPromptPrefix(
+      options.prompt.slice(0, this.sentMessageCount)
+    );
+    return prefixFingerprint === this.lastPromptPrefixFingerprint;
   }
 
   private ensureStarted(): void {
@@ -447,18 +460,26 @@ class AgyStreamWorker {
     this.stdoutRemainder = '';
     this.stderrTail = '';
     this.sentMessageCount = 0;
+    this.lastPromptPrefixFingerprint = '';
 
     child.stdout?.setEncoding('utf8');
     child.stdout?.on('data', (chunk: string) => {
+      if (this.child !== child) return;
       this.handleStdoutChunk(chunk);
     });
 
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (chunk: string) => {
+      if (this.child !== child) return;
       this.stderrTail = (this.stderrTail + chunk).slice(-2000);
     });
 
+    child.stdin?.on('error', () => {
+      // Ignore EPIPE on closing/exited child; exit/error handlers report turn failure
+    });
+
     child.on('error', (err) => {
+      if (this.child !== child) return;
       const turn = this.activeTurn;
       this.activeTurn = null;
       this.child = null;
@@ -468,6 +489,7 @@ class AgyStreamWorker {
     });
 
     child.on('exit', (code, signal) => {
+      if (this.child !== child) return;
       const turn = this.activeTurn;
       this.activeTurn = null;
       this.child = null;
@@ -574,8 +596,8 @@ class AgyStreamWorker {
         return;
       }
 
-      // If no incremental step_update deltas arrived, emit the terminal response text
-      if (turn.emittedTextLen === 0 && responseText) {
+      // If no substantive incremental step_update deltas arrived, emit the terminal response text
+      if (turn.accumulatedText.trim().length === 0 && responseText.trim().length > 0) {
         turn.emittedTextLen = responseText.length;
         turn.accumulatedText = responseText;
         turn.onTextDelta(responseText);
@@ -670,6 +692,7 @@ class AgyStreamWorker {
         resolve: (res) => {
           cleanup();
           this.sentMessageCount = options.prompt.length;
+          this.lastPromptPrefixFingerprint = fingerprintPromptPrefix(options.prompt);
           this.lastSystemText = currentSystem;
           this.lastToolSignature = toolSig;
           if (oneShot) {
@@ -708,7 +731,11 @@ class AgyStreamWorker {
     const child = this.child;
     this.child = null;
     this.sentMessageCount = 0;
+    this.lastPromptPrefixFingerprint = '';
     if (!child) return;
+
+    child.stdout?.removeAllListeners('data');
+    child.stderr?.removeAllListeners('data');
 
     try {
       child.stdin?.end();
