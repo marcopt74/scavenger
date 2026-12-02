@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
-import { MarkdownRenderer } from '../src/client/components/MarkdownRenderer.js';
+import {
+  MarkdownRenderer,
+  markHighlightSettled,
+  resetSettledHighlights,
+} from '../src/client/components/MarkdownRenderer.js';
 import { tokenizeCodeLine } from '../src/client/utils/codeSyntaxHighlight.js';
 import {
   classifyCalloutLabel,
@@ -172,5 +176,63 @@ describe('MarkdownRenderer yellow highlighter effect (remarkHighlighter)', () =>
     expect(tokens.some((t) => t.type === 'keyword' && t.value === 'export')).toBe(true);
     expect(tokens.some((t) => t.type === 'string' && t.value === '"==not-a-highlight=="')).toBe(true);
     expect(tokens.some((t) => t.type === 'comment' && t.value === '// ok')).toBe(true);
+  });
+
+  it('suppresses smart fallback highlights while streaming so bold phrases do not flicker before explicit markers arrive', () => {
+    const unmarkedWhileStreaming = [
+      'When exploring a large service, **dependency direction across module boundaries** determines how safely you can refactor internal helpers without breaking callers.',
+      '',
+      '> **Mental model to keep:** Outer modules handle changing inputs and presentation, while inner modules guard core invariants.',
+    ].join('\n');
+
+    const streamingHtml = renderToStaticMarkup(
+      createElement(MarkdownRenderer, { content: unmarkedWhileStreaming, isStreaming: true })
+    );
+    expect(streamingHtml).not.toContain('<mark');
+
+    const finalizedHtml = renderToStaticMarkup(
+      createElement(MarkdownRenderer, { content: unmarkedWhileStreaming, isStreaming: false })
+    );
+    expect(finalizedHtml).toContain('<mark class="highlighter-mark');
+  });
+
+  it('marks settled highlights with is-settled across streaming-to-finalized turn handoff without replaying sweep animation', () => {
+    resetSettledHighlights();
+    const turnKey = 'sess_demo:turn-2';
+    const initialTail = 'Validate inputs at the outer boundary';
+    const finalizedFull = 'Validate inputs at the outer boundary before any downstream work runs';
+
+    const firstRender = renderToStaticMarkup(
+      createElement(MarkdownRenderer, {
+        content: `Rule: ==${initialTail}==`,
+        turnKey,
+        isStreaming: true,
+      })
+    );
+    expect(firstRender).toContain('class="highlighter-mark highlighter-variant-1"');
+    expect(firstRender).not.toContain('is-settled');
+
+    markHighlightSettled(turnKey, initialTail);
+
+    const finalizedSameTurn = renderToStaticMarkup(
+      createElement(MarkdownRenderer, {
+        content: `Rule: ==${finalizedFull}==`,
+        turnKey,
+        isStreaming: false,
+      })
+    );
+    expect(finalizedSameTurn).toContain('class="highlighter-mark highlighter-variant-1 is-settled"');
+
+    const freshTurn = renderToStaticMarkup(
+      createElement(MarkdownRenderer, {
+        content: `Rule: ==${finalizedFull}==`,
+        turnKey: 'sess_demo:turn-3',
+        isStreaming: false,
+      })
+    );
+    expect(freshTurn).toContain('class="highlighter-mark highlighter-variant-1"');
+    expect(freshTurn).not.toContain('is-settled');
+
+    resetSettledHighlights();
   });
 });

@@ -527,19 +527,28 @@ function wrapFirstSentenceInMark(
 }
 
 /**
- * Remark plugin that transforms `==important idea==` syntax (and a smart fallback
- * for unmarked lessons) into `<mark class="highlighter-mark">` elements.
+ * Creates a remark plugin that transforms `==important idea==` syntax (and optionally
+ * a smart fallback for unmarked lessons) into `<mark class="highlighter-mark">` elements.
  */
-export function remarkHighlighter() {
-  return (tree: MdastNode) => {
+export function createRemarkHighlighter(options?: { allowFallback?: boolean }) {
+  const allowFallback = options?.allowFallback !== false;
+  return () => (tree: MdastNode) => {
     const counter = { count: 0 };
     transformExplicitHighlights(tree, counter);
     transformStreamingTailHighlight(tree, counter);
 
-    if (counter.count === 0) {
+    if (allowFallback && counter.count === 0) {
       applySmartFallbackHighlights(tree, counter);
     }
   };
+}
+
+/**
+ * Remark plugin that transforms `==important idea==` syntax (and a smart fallback
+ * for unmarked lessons) into `<mark class="highlighter-mark">` elements.
+ */
+export function remarkHighlighter() {
+  return createRemarkHighlighter({ allowFallback: true })();
 }
 
 function escapeRegExp(text: string): string {

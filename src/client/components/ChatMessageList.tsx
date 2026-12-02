@@ -37,6 +37,7 @@ export function hasUnseenContentBelow(
 }
 
 interface ChatMessageListProps {
+  sessionId?: string;
   messages: ChatMessage[];
   activeTopicTitle: string;
   streamingText: string;
@@ -53,6 +54,7 @@ interface ChatMessageListProps {
 }
 
 export function ChatMessageList({
+  sessionId = 'session',
   messages,
   activeTopicTitle,
   streamingText,
@@ -175,6 +177,7 @@ export function ChatMessageList({
 
                     <MarkdownRenderer
                       content={msg.content}
+                      turnKey={`${sessionId}:turn-${idx}`}
                       onOpenCodePeek={onOpenCodePeek}
                       knownFiles={knownFiles}
                       knownModules={knownModules}
@@ -234,6 +237,7 @@ export function ChatMessageList({
                     <MarkdownRenderer
                       content={streamingText}
                       isStreaming
+                      turnKey={`${sessionId}:turn-${messages.length}`}
                       onOpenCodePeek={onOpenCodePeek}
                       knownFiles={knownFiles}
                       knownModules={knownModules}

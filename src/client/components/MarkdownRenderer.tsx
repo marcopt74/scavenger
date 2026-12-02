@@ -15,10 +15,12 @@ import {
   createContext,
   isValidElement,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { CodePeekTarget, RepoGlossaryTerm, VisualArtifact } from '../../shared/types';
@@ -27,7 +29,7 @@ import { normalizeCodeLanguage, tokenizeCodeLine } from '../utils/codeSyntaxHigh
 import {
   classifyCalloutLabel,
   createRemarkGlossary,
-  remarkHighlighter,
+  createRemarkHighlighter,
   splitMarkdownByVisualAnchors,
 } from '../utils/highlightMarkdown';
 import type { SemanticCalloutKind } from '../utils/highlightMarkdown';
@@ -38,6 +40,7 @@ import { WalkthroughCard } from './WalkthroughCard';
 interface MarkdownRendererProps {
   content: string;
   isStreaming?: boolean;
+  turnKey?: string;
   onOpenCodePeek?: (target: CodePeekTarget) => void;
   knownFiles?: string[];
   knownModules?: string[];
@@ -46,7 +49,115 @@ interface MarkdownRendererProps {
   onAskPrompt?: (prompt: string) => void;
 }
 
+interface MarkdownDynamicProps {
+  knownFiles?: string[];
+  knownModules?: string[];
+  onOpenCodePeek?: (target: CodePeekTarget) => void;
+  onAskPrompt?: (prompt: string) => void;
+}
+
 const InsidePreContext = createContext<boolean>(false);
+const TurnKeyContext = createContext<string | undefined>(undefined);
+const MarkdownDynamicPropsContext = createContext<RefObject<MarkdownDynamicProps> | null>(null);
+
+const MAX_SETTLED_HIGHLIGHT_KEYS = 600;
+const settledHighlightKeys = new Set<string>();
+
+function normalizeHighlightText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function addBoundedHighlightKey(key: string): void {
+  if (settledHighlightKeys.has(key)) return;
+  if (settledHighlightKeys.size >= MAX_SETTLED_HIGHLIGHT_KEYS) {
+    const oldest = settledHighlightKeys.values().next().value;
+    if (oldest !== undefined) {
+      settledHighlightKeys.delete(oldest);
+    }
+  }
+  settledHighlightKeys.add(key);
+}
+
+export function markHighlightSettled(turnKey: string, text: string): void {
+  const norm = normalizeHighlightText(text);
+  if (!turnKey || !norm) return;
+  addBoundedHighlightKey(`${turnKey}::exact::${norm}`);
+  if (norm.length >= 8) {
+    addBoundedHighlightKey(`${turnKey}::prefix::${norm.slice(0, 18)}`);
+  }
+}
+
+export function isHighlightSettled(turnKey: string, text: string): boolean {
+  const norm = normalizeHighlightText(text);
+  if (!turnKey || !norm) return false;
+  if (settledHighlightKeys.has(`${turnKey}::exact::${norm}`)) return true;
+  if (norm.length >= 8 && settledHighlightKeys.has(`${turnKey}::prefix::${norm.slice(0, 18)}`)) {
+    return true;
+  }
+  return false;
+}
+
+export function resetSettledHighlights(): void {
+  settledHighlightKeys.clear();
+}
+
+function HighlighterMark({
+  className,
+  children,
+}: {
+  className?: string;
+  children?: ReactNode;
+}) {
+  const turnKey = useContext(TurnKeyContext);
+  const isHighlighter =
+    typeof className === 'string' && className.split(/\s+/).includes('highlighter-mark');
+  const plainText = extractPlainReactText(children);
+  const latestTextRef = useRef(plainText);
+  latestTextRef.current = plainText;
+
+  const alreadySettled = Boolean(
+    isHighlighter && turnKey && isHighlightSettled(turnKey, plainText)
+  );
+  const [settled, setSettled] = useState(alreadySettled);
+
+  useEffect(() => {
+    if (!isHighlighter || !turnKey || settled) return;
+    const mountedAt = Date.now();
+    const timer = window.setTimeout(() => {
+      markHighlightSettled(turnKey, latestTextRef.current);
+      setSettled(true);
+    }, 460);
+
+    return () => {
+      window.clearTimeout(timer);
+      if (Date.now() - mountedAt >= 50) {
+        markHighlightSettled(turnKey, latestTextRef.current);
+      }
+    };
+  }, [isHighlighter, turnKey, settled]);
+
+  if (!isHighlighter) {
+    return <mark className={className}>{children}</mark>;
+  }
+
+  const resolvedClassName = settled ? `${className} is-settled` : className;
+
+  return (
+    <mark
+      className={resolvedClassName}
+      onAnimationEnd={
+        turnKey
+          ? () => {
+              markHighlightSettled(turnKey, latestTextRef.current);
+              setSettled(true);
+            }
+          : undefined
+      }
+    >
+      {children}
+    </mark>
+  );
+}
 
 function extractPlainReactText(node: ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node);
@@ -174,6 +285,7 @@ function CodeBlockWithCopy({
 export function MarkdownRenderer({
   content,
   isStreaming = false,
+  turnKey,
   onOpenCodePeek,
   knownFiles,
   knownModules,
@@ -181,6 +293,19 @@ export function MarkdownRenderer({
   glossary,
   onAskPrompt,
 }: MarkdownRendererProps) {
+  const latestPropsRef = useRef<MarkdownDynamicProps>({
+    knownFiles,
+    knownModules,
+    onOpenCodePeek,
+    onAskPrompt,
+  });
+  latestPropsRef.current = {
+    knownFiles,
+    knownModules,
+    onOpenCodePeek,
+    onAskPrompt,
+  };
+
   const availableIds = useMemo(
     () => new Set(visualsById ? visualsById.keys() : []),
     [visualsById]
@@ -191,17 +316,20 @@ export function MarkdownRenderer({
     [content, availableIds]
   );
 
-  const matchedGlossaryTerms = new Set<string>();
-  const remarkPlugins = [
-    remarkGfm,
-    remarkHighlighter,
-    ...(glossary && glossary.length > 0
-      ? [createRemarkGlossary(glossary, matchedGlossaryTerms)]
-      : []),
-  ];
+  const remarkPlugins = useMemo(() => {
+    const matchedGlossaryTerms = new Set<string>();
+    return [
+      remarkGfm,
+      createRemarkHighlighter({ allowFallback: !isStreaming }),
+      ...(!isStreaming && glossary && glossary.length > 0
+        ? [createRemarkGlossary(glossary, matchedGlossaryTerms)]
+        : []),
+    ];
+  }, [isStreaming, glossary, isStreaming ? '' : content]);
 
   const markdownComponents = useMemo(
     () => ({
+      mark: HighlighterMark,
       blockquote({ children }: { children?: ReactNode }) {
         const callout = detectCalloutFromBlockquote(children);
         if (!callout) {
@@ -228,6 +356,8 @@ export function MarkdownRenderer({
         );
       },
       pre({ children }: { children?: ReactNode }) {
+        const propsRef = useContext(MarkdownDynamicPropsContext);
+        const currentProps = propsRef?.current ?? {};
         const child = Array.isArray(children) ? children[0] : children;
         if (
           child &&
@@ -247,10 +377,10 @@ export function MarkdownRenderer({
                   format="mermaid"
                   title="Architecture & Flow Diagram"
                   source={rawCode.trim()}
-                  knownFiles={knownFiles}
-                  knownModules={knownModules}
-                  onOpenCodePeek={onOpenCodePeek}
-                  onAskPrompt={onAskPrompt}
+                  knownFiles={currentProps.knownFiles}
+                  knownModules={currentProps.knownModules}
+                  onOpenCodePeek={currentProps.onOpenCodePeek}
+                  onAskPrompt={currentProps.onAskPrompt}
                 />
               </div>
             );
@@ -262,10 +392,10 @@ export function MarkdownRenderer({
                   format="d2"
                   title="Architecture Diagram"
                   source={rawCode.trim()}
-                  knownFiles={knownFiles}
-                  knownModules={knownModules}
-                  onOpenCodePeek={onOpenCodePeek}
-                  onAskPrompt={onAskPrompt}
+                  knownFiles={currentProps.knownFiles}
+                  knownModules={currentProps.knownModules}
+                  onOpenCodePeek={currentProps.onOpenCodePeek}
+                  onAskPrompt={currentProps.onAskPrompt}
                 />
               </div>
             );
@@ -290,20 +420,22 @@ export function MarkdownRenderer({
       },
       code({ className, children }: { className?: string; children?: ReactNode }) {
         const insidePre = useContext(InsidePreContext);
+        const propsRef = useContext(MarkdownDynamicPropsContext);
+        const currentProps = propsRef?.current ?? {};
         const rawText = String(children ?? '');
         const isBlock =
           insidePre ||
           Boolean(className && className.includes('language-')) ||
           rawText.includes('\n');
 
-        if (!isBlock && onOpenCodePeek) {
-          const target = parseCodeCitation(rawText, { knownFiles });
+        if (!isBlock && currentProps.onOpenCodePeek) {
+          const target = parseCodeCitation(rawText, { knownFiles: currentProps.knownFiles });
           if (target) {
             return (
               <button
                 type="button"
                 className="inline-citation-chip"
-                onClick={() => onOpenCodePeek(target)}
+                onClick={() => currentProps.onOpenCodePeek?.(target)}
                 title="Click to peek in Read-Only Inspector"
               >
                 {target.kind === 'git' ? (
@@ -328,64 +460,68 @@ export function MarkdownRenderer({
         return <code className={className}>{children}</code>;
       },
     }),
-    [knownFiles, knownModules, onOpenCodePeek, onAskPrompt]
+    []
   );
 
   return (
-    <div className={isStreaming ? 'prose is-streaming' : 'prose'}>
-      {segments.map((seg, index) => {
-        if (seg.type === 'visual') {
-          const visual = visualsById?.get(seg.visualId);
-          if (!visual) return null;
-          return (
-            <div key={`vis-${seg.visualId}-${index}`} className="inline-visual-slot">
-              {visual.kind === 'mermaid' ? (
-                <DiagramCard
-                  format="mermaid"
-                  title={visual.title}
-                  caption={visual.caption}
-                  source={visual.source}
-                  knownFiles={knownFiles}
-                  knownModules={knownModules}
-                  onOpenCodePeek={onOpenCodePeek}
-                  onAskPrompt={onAskPrompt}
-                />
-              ) : visual.kind === 'd2' ? (
-                <DiagramCard
-                  format="d2"
-                  title={visual.title}
-                  caption={visual.caption}
-                  source={visual.source}
-                  preRenderedSvg={visual.svgMarkup}
-                  preRenderError={visual.renderError}
-                  knownFiles={knownFiles}
-                  knownModules={knownModules}
-                  onOpenCodePeek={onOpenCodePeek}
-                  onAskPrompt={onAskPrompt}
-                />
-              ) : visual.kind === 'walkthrough' ? (
-                <WalkthroughCard
-                  visual={visual}
-                  onOpenCodePeek={onOpenCodePeek}
-                  onAskPrompt={onAskPrompt}
-                />
-              ) : (
-                <ConceptVisualCard visual={visual} />
-              )}
-            </div>
-          );
-        }
+    <MarkdownDynamicPropsContext.Provider value={latestPropsRef}>
+      <TurnKeyContext.Provider value={turnKey}>
+        <div className={isStreaming ? 'prose is-streaming' : 'prose'}>
+          {segments.map((seg, index) => {
+            if (seg.type === 'visual') {
+              const visual = visualsById?.get(seg.visualId);
+              if (!visual) return null;
+              return (
+                <div key={`vis-${seg.visualId}-${index}`} className="inline-visual-slot">
+                  {visual.kind === 'mermaid' ? (
+                    <DiagramCard
+                      format="mermaid"
+                      title={visual.title}
+                      caption={visual.caption}
+                      source={visual.source}
+                      knownFiles={knownFiles}
+                      knownModules={knownModules}
+                      onOpenCodePeek={onOpenCodePeek}
+                      onAskPrompt={onAskPrompt}
+                    />
+                  ) : visual.kind === 'd2' ? (
+                    <DiagramCard
+                      format="d2"
+                      title={visual.title}
+                      caption={visual.caption}
+                      source={visual.source}
+                      preRenderedSvg={visual.svgMarkup}
+                      preRenderError={visual.renderError}
+                      knownFiles={knownFiles}
+                      knownModules={knownModules}
+                      onOpenCodePeek={onOpenCodePeek}
+                      onAskPrompt={onAskPrompt}
+                    />
+                  ) : visual.kind === 'walkthrough' ? (
+                    <WalkthroughCard
+                      visual={visual}
+                      onOpenCodePeek={onOpenCodePeek}
+                      onAskPrompt={onAskPrompt}
+                    />
+                  ) : (
+                    <ConceptVisualCard visual={visual} />
+                  )}
+                </div>
+              );
+            }
 
-        return (
-          <ReactMarkdown
-            key={`md-${index}`}
-            remarkPlugins={remarkPlugins}
-            components={markdownComponents}
-          >
-            {seg.content}
-          </ReactMarkdown>
-        );
-      })}
-    </div>
+            return (
+              <ReactMarkdown
+                key={`md-${index}`}
+                remarkPlugins={remarkPlugins}
+                components={markdownComponents}
+              >
+                {seg.content}
+              </ReactMarkdown>
+            );
+          })}
+        </div>
+      </TurnKeyContext.Provider>
+    </MarkdownDynamicPropsContext.Provider>
   );
 }
