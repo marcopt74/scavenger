@@ -37,6 +37,11 @@ chatRouter.post('/:id/chat', async (c) => {
   }
 
   return streamSSE(c, async (stream) => {
+    const abortController = new AbortController();
+    stream.onAbort(() => {
+      abortController.abort();
+    });
+
     let writeQueue: Promise<void> = Promise.resolve();
 
     const emit = (event: SSEEvent) => {
@@ -57,7 +62,8 @@ chatRouter.post('/:id/chat', async (c) => {
         session,
         parsed.data.message,
         emit,
-        parsed.data.provider as ProviderSelection | undefined
+        parsed.data.provider as ProviderSelection | undefined,
+        { abortSignal: abortController.signal }
       );
     } catch {
       // Error event already emitted by orchestrator
