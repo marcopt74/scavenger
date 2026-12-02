@@ -1314,6 +1314,12 @@ pre {
   padding: 0.04em 5px 0.08em 5px;
 }
 
+.prose mark.is-settled,
+.prose .highlighter-mark.is-settled {
+  animation: none;
+  background-size: 100% 100%, 100% 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .prose mark,
   .prose .highlighter-mark {

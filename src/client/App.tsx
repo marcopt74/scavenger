@@ -114,6 +114,14 @@ export function App() {
     setTheme((prev) => toggleThemeMode(prev));
   }, []);
 
+  const handleOpenCodePeek = useCallback((target: CodePeekTarget) => {
+    setCodePeekTarget(target);
+  }, []);
+
+  const handleDraftPrompt = useCallback((draft: string) => {
+    setDraftRequest({ id: Date.now(), text: draft });
+  }, []);
+
   const refreshSessionsCatalog = useCallback(async () => {
     try {
       const res = await fetchSessionsList();
@@ -578,6 +586,7 @@ export function App() {
               )}
 
               <ChatMessageList
+                sessionId={session.id}
                 messages={session.messages}
                 activeTopicTitle={session.learning.activeTopicTitle}
                 streamingText={streamingText}
@@ -585,8 +594,8 @@ export function App() {
                 streamingVisuals={streamingVisuals}
                 isStreaming={isStreaming}
                 onSelectPrompt={(prompt) => void handleSend(prompt)}
-                onDraftPrompt={(draft) => setDraftRequest({ id: Date.now(), text: draft })}
-                onOpenCodePeek={(target) => setCodePeekTarget(target)}
+                onDraftPrompt={handleDraftPrompt}
+                onOpenCodePeek={handleOpenCodePeek}
                 knownFiles={knownFiles}
                 knownModules={knownModules}
                 glossary={glossary}
