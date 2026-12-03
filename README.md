@@ -17,6 +17,7 @@ Scavenger is a local **Repository Onboarding Agent** with a clean, Gemini-inspir
 - **Interactive Architecture & Dependency Graph Studio (`ArchitectureGraphModal`):** Explore the pre-scanned `RepoKnowledgeMap` visually on an interactive layered SVG canvas (`entry`, `api`, `core`, `guard`, `data`, `ui`, `shared`, `config`, `test`) with **Upstream/Downstream Blast-Radius highlighting** (direct & transitive callers/dependencies + affected file count), **Core Execution Flow path tracer**, a live **Mastery Overlay**, instant search, and a right-hand **Module Inspector** with 1-click file peek and *"Teach Me This Module"*.
 - **1-Click Exportable Onboarding Handbook (`HTML` & `Markdown`):** Export your repository onboarding synthesis, module directory, entry points, core flows, mastery progress, and curated Whiteboard Lessons (preserving `==yellow marker highlights==` and inline diagrams) as a **Self-Contained Interactive HTML Handbook (`.html`)** (with sticky sidebar TOC, search filter, Light/Dark mode, and print styles) or a portable **GitHub-Flavored Markdown Study Guide (`.md`)**.
 - **Auto-Collapsing Left Toolbar & Non-Linear Learning:** Explore the 5 core repository pillars (**Recon**, **Purpose**, **Architecture**, **Flows**, **Evolution**) from the top rail in any order, or use the auto-collapsing **Left Toolbar** (expandable on hover or pinnable) to inspect the **Knowledge Base (`KB`)**, browse the interactive **Knowledge Map (`Map`)**, launch the **Architecture Graph Studio (`Graph Studio`)**, open **Cross-Session Progress (`Progress`)**, switch **Explanation Depth (`Depth`)**, or export your **Onboarding Handbook (`Handbook`)**.
+- **Conversation Tone Selector:** Pick how Scavenger talks to you from the **Tone** select in the top bar — **Explain like I'm 10** (simple but accurate, step-by-step explanations that build on each other), **New to the project** (fast orientation on the codebase and architecture for a newly joined engineer, the default), or **Expert** (detailed, thorough, peer-level explanations). Switching tone also sets the matching **Depth** (Foundational / Intermediate / Advanced), which you can still fine-tune independently. The tone is saved per session, and new sessions start with the last tone you picked.
 - **Visual-First Diagrams & 3-Tier Concept Art:**
   - Crisp **Mermaid** SVG diagrams rendered on an architectural dot-grid canvas with semantic color-coded roles, Light/Dark theme adaptation, a 1-click **Clean / Sketch** whiteboard style toggle, **Copy Source**, **SVG** and **2× Retina PNG** export, and an interactive **Zoom & Pan Lightbox**.
   - Optional local **D2** CLI rendering (`d2 --theme=1 --pad=28 - -`, zero disk writes) with automatic fallback.
@@ -136,6 +137,8 @@ Scavenger runs a fast, read-only **Repository Knowledge Scan** (streaming progre
 
 You can recalibrate depth at any time using the **Depth** control in the left toolbar or by simply asking in chat (*"Explain simpler"* / *"Go deeper"*).
 
+Separately, the **Tone** select in the top bar changes *how* Scavenger talks to you (`Explain like I'm 10`, `New to the project`, or `Expert`). Changing the tone also moves Depth to the matching level; the agent never changes your tone on its own.
+
 ### 3. Learn Non-Linearly with the Top Rail & Left Toolbar
 You are never locked into a rigid script:
 - Click any **Core Pillar** (`Recon`, `Purpose`, `Architecture`, `Flows`, `Evolution`) in the top bar.
@@ -230,6 +233,7 @@ src/
 │   │   └── handbookGenerator.ts   # Self-contained HTML & Markdown Onboarding Handbook exporter
 │   ├── agent/
 │   │   ├── pedagogy.ts            # Whiteboard Mentor 5-beat teaching framework & highlighter rules
+│   │   ├── tone.ts                # User-selected conversation tone rubrics (Kid / Newbie / Expert)
 │   │   ├── systemPrompt.ts        # Grounded architect persona, knowledge digest & visual guidelines
 │   │   ├── orchestrator.ts        # Multi-step streaming agent loop (SSE)
 │   │   └── demoAgent.ts           # Grounded zero-key local demo responder
@@ -247,7 +251,8 @@ src/
     │   ├── graphLayout.ts         # Deterministic layered DAG layout, blast radius & flow highlighter
     │   ├── highlightMarkdown.ts   # Transforms ==highlight== syntax into realistic marker callouts
     │   ├── mermaidTheme.ts        # Light/Dark Mermaid v12 theme, lightbox SVG prep & PNG/SVG export
-    │   └── theme.ts               # Persistent Light/Dark theme state & DOM attribute sync
+    │   ├── theme.ts               # Persistent Light/Dark theme state & DOM attribute sync
+    │   └── tone.ts                # Last-used conversation tone preference (localStorage)
     ├── styles/index.css           # Gemini-inspired design system with variable font typography
     └── components/
         ├── RepoWelcome.tsx        # Landing screen with Browse, scan progress & recent sessions
@@ -256,7 +261,8 @@ src/
         ├── SessionsProgressModal.tsx # Cross-session repository mastery & session history modal
         ├── ArchitectureGraphModal.tsx # Interactive SVG Architecture & Blast-Radius Graph Studio
         ├── CodePeekDrawer.tsx     # Slide-over read-only code, symbol, dependency & git inspector
-        ├── StageProgressBar.tsx   # Top bar with Repo pill, Core Pillar rail, Graph, Handbook, Theme & Settings
+        ├── StageProgressBar.tsx   # Top bar with Repo pill, Core Pillar rail, Tone, Graph, Handbook, Theme & Settings
+        ├── ToneSelect.tsx         # Top-bar conversation tone select (Kid / Newbie / Expert)
         ├── LeftToolbar.tsx        # Auto-collapsing left rail for KB, Map, Graph Studio, Progress, Depth & Handbook
         ├── ThemeToggleButton.tsx  # 1-click Light / Dark mode toggle button
         ├── ChatMessageList.tsx    # Reading-first prose stream with scroll-down cue & inline visuals

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { ONBOARDING_STAGES } from '../../shared/types';
 import type {
+  ConversationTone,
   CorePillarId,
   HandbookExportFormat,
   SessionPublicState,
@@ -16,6 +17,7 @@ import type {
 } from '../../shared/types';
 import type { ThemeMode } from '../utils/theme';
 import { ThemeToggleButton } from './ThemeToggleButton';
+import { ToneSelect } from './ToneSelect';
 
 interface StageProgressBarProps {
   session: SessionPublicState;
@@ -27,6 +29,7 @@ interface StageProgressBarProps {
   onOpenSettings: () => void;
   theme?: ThemeMode;
   onToggleTheme?: () => void;
+  onChangeTone?: (tone: ConversationTone) => void;
   onResetSession: () => void;
 }
 
@@ -47,6 +50,7 @@ export function StageProgressBar({
   onOpenSettings,
   theme = 'light',
   onToggleTheme,
+  onChangeTone,
   onResetSession,
 }: StageProgressBarProps) {
   const learning = session.learning;
@@ -92,6 +96,10 @@ export function StageProgressBar({
       </nav>
 
       <div className="topbar-right">
+        {onChangeTone && (
+          <ToneSelect tone={session.tone} disabled={disabled} onChange={onChangeTone} />
+        )}
+
         {onOpenGraphStudio && (
           <button
             type="button"

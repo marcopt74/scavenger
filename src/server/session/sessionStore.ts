@@ -2,9 +2,16 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ONBOARDING_STAGES, PILLAR_TO_STAGE } from '../../shared/types.js';
+import {
+  DEFAULT_TONE,
+  isConversationTone,
+  ONBOARDING_STAGES,
+  PILLAR_TO_STAGE,
+  TONE_TO_LEVEL,
+} from '../../shared/types.js';
 import type {
   ChatMessage,
+  ConversationTone,
   CorePillarId,
   DiagnosticProfile,
   ExplanationStyle,
@@ -37,6 +44,7 @@ export interface InternalSession {
   currentStage: OnboardingStage;
   completedStages: Set<OnboardingStage>;
   diagnostic: DiagnosticProfile;
+  tone: ConversationTone;
   learning: LearningState;
   rootRecon: RootReconSummary;
   knowledgeMap?: RepoKnowledgeMap;
@@ -57,6 +65,7 @@ interface SerializedSession {
   currentStage: OnboardingStage;
   completedStages: OnboardingStage[];
   diagnostic: DiagnosticProfile;
+  tone?: ConversationTone;
   learning: LearningState;
   rootRecon: RootReconSummary;
   knowledgeStatus?: KnowledgeBaseStatus;
@@ -173,6 +182,7 @@ function deserializeSession(parsed: SerializedSession): InternalSession | null {
       inferredLevel: 'uncalibrated',
       completed: false,
     },
+    tone: isConversationTone(parsed.tone) ? parsed.tone : DEFAULT_TONE,
     learning: cloneLearningState(parsed.learning),
     rootRecon: parsed.rootRecon,
     knowledgeMap,
@@ -232,6 +242,7 @@ export function saveSession(session: InternalSession): string {
     currentStage: session.currentStage,
     completedStages: [...session.completedStages].sort((a, b) => a - b),
     diagnostic: { ...session.diagnostic },
+    tone: session.tone,
     learning: cloneLearningState(session.learning),
     rootRecon: session.rootRecon,
     knowledgeStatus: session.knowledgeStatus ? { ...session.knowledgeStatus } : undefined,
@@ -332,6 +343,7 @@ export function createSession(
     knowledgeMap?: RepoKnowledgeMap;
     knowledgeStatus?: KnowledgeBaseStatus;
     startFresh?: boolean;
+    tone?: ConversationTone;
   }
 ): InternalSession {
   hydrateSessionsFromDisk();
@@ -344,6 +356,8 @@ export function createSession(
   const id = `sess_${crypto.randomUUID().slice(0, 10)}`;
   const now = new Date().toISOString();
   const provider = providerOverride ?? getDefaultProviderSelection();
+  const requestedTone = knowledgeOptions?.tone;
+  const initialTone: ConversationTone = isConversationTone(requestedTone) ? requestedTone : DEFAULT_TONE;
   const learning = createInitialLearningState(rootRecon);
   const knowledgeMap = knowledgeOptions?.knowledgeMap;
   const knowledgeStatus =
@@ -489,6 +503,7 @@ export function createSession(
     currentStage: 0,
     completedStages,
     diagnostic,
+    tone: initialTone,
     learning,
     rootRecon: {
       ...rootRecon,
@@ -575,8 +590,17 @@ export function updateSessionCalibration(
     explanationStyle?: ExplanationStyle;
     currentStage?: OnboardingStage;
     provider?: ProviderSelection;
+    tone?: ConversationTone;
   }
 ): InternalSession {
+  if (patch.tone && isConversationTone(patch.tone)) {
+    session.tone = patch.tone;
+    // Switching tone also recalibrates depth unless the caller set depth explicitly.
+    if (!patch.inferredLevel) {
+      session.diagnostic.inferredLevel = TONE_TO_LEVEL[patch.tone];
+      session.diagnostic.completed = true;
+    }
+  }
   if (patch.inferredLevel) {
     session.diagnostic.inferredLevel = patch.inferredLevel;
     session.diagnostic.completed = patch.inferredLevel !== 'uncalibrated';
@@ -725,6 +749,7 @@ export function toPublicState(session: InternalSession): SessionPublicState {
     currentStage: session.currentStage,
     completedStages: [...session.completedStages].sort((a, b) => a - b),
     diagnostic: { ...session.diagnostic },
+    tone: session.tone,
     learning: cloneLearningState(session.learning),
     rootRecon: session.rootRecon,
     knowledgeStatus: session.knowledgeStatus ? { ...session.knowledgeStatus } : undefined,

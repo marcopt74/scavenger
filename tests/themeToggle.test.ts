@@ -12,6 +12,7 @@ import {
   toggleThemeMode,
   writeStoredTheme,
 } from '../src/client/utils/theme.js';
+import { readStoredTone, TONE_STORAGE_KEY, writeStoredTone } from '../src/client/utils/tone.js';
 import type { SessionPublicState } from '../src/shared/types.js';
 
 describe('Light & Dark Theme Toggle', () => {
@@ -104,6 +105,7 @@ describe('Light & Dark Theme Toggle', () => {
       currentStage: 1,
       completedStages: [0],
       diagnostic: { inferredLevel: 'intermediate', completed: true },
+      tone: 'expert',
       learning: {
         activeTopicId: 'pillar:purpose',
         activeTopicTitle: 'Repo Purpose & Domain',
@@ -150,9 +152,32 @@ describe('Light & Dark Theme Toggle', () => {
         onResetSession: () => {},
         theme: 'dark',
         onToggleTheme: () => {},
+        onChangeTone: () => {},
       })
     );
     expect(topbarHtml).toContain('theme-toggle-btn');
     expect(topbarHtml).toContain('aria-label="Switch to light theme"');
+    expect(topbarHtml).toContain('aria-label="Conversation tone"');
+    expect(topbarHtml).toMatch(/<option value="expert" [^>]*selected=""/);
+    expect(topbarHtml).toContain('Explain like I’m 10');
+    expect(topbarHtml).toContain('New to the project');
+  });
+
+  it('persists the last-used conversation tone and falls back to newbie', () => {
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        store.set(key, val);
+      },
+    };
+
+    expect(readStoredTone(mockStorage)).toBe('newbie');
+    writeStoredTone('kid', mockStorage);
+    expect(store.get(TONE_STORAGE_KEY)).toBe('kid');
+    expect(readStoredTone(mockStorage)).toBe('kid');
+
+    store.set(TONE_STORAGE_KEY, 'pirate');
+    expect(readStoredTone(mockStorage)).toBe('newbie');
   });
 });

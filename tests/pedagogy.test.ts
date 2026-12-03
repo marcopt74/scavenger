@@ -72,6 +72,27 @@ describe('pedagogy (Whiteboard Mentor lesson craft & dynamic progression)', () =
     expect(session.messages[0].content).toContain('==');
   });
 
+  it('injects the user-selected conversation tone into the system prompt', () => {
+    const session = createSession(MOCK_RECON, undefined, { tone: 'kid' });
+    const kidPrompt = buildSystemPrompt(session, { d2Available: false });
+    expect(kidPrompt).toContain('Conversation Tone (User-Selected');
+    expect(kidPrompt).toContain("Explain Like I'm 10 Years Old");
+    expect(kidPrompt).toContain('each step builds directly on the one before it');
+    expect(kidPrompt).toContain('tone=`kid`');
+    expect(kidPrompt).not.toContain('TONE: Expert Peer');
+
+    session.tone = 'expert';
+    const expertPrompt = buildSystemPrompt(session, { d2Available: false });
+    expect(expertPrompt).toContain('TONE: Expert Peer');
+    expect(expertPrompt).toContain('detailed and thorough');
+    expect(expertPrompt).not.toContain("Explain Like I'm 10 Years Old");
+
+    session.tone = 'newbie';
+    expect(buildSystemPrompt(session, { d2Available: false })).toContain(
+      'TONE: New Engineer Joining the Project'
+    );
+  });
+
   it('includes BLUF, Concrete-Before-Abstract, Contrast, Jargon Budget, Cross-Lesson Anchoring, and Explanation Style lenses', () => {
     const section = buildPedagogySection({
       level: 'intermediate',
