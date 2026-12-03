@@ -1,6 +1,7 @@
 import type {
   CodePeekFileResponse,
   CodePeekGitResponse,
+  ConversationTone,
   CopilotDeviceFlowPollResponse,
   CopilotDeviceFlowStartResponse,
   CopilotModelsResponse,
@@ -192,15 +193,25 @@ export async function deleteSessionById(sessionId: string): Promise<SessionsList
   };
 }
 
+export interface CreateSessionOptions {
+  startFresh?: boolean;
+  tone?: ConversationTone;
+}
+
 export async function createSession(
   repoPath: string,
   provider?: ProviderSelection,
-  options?: { startFresh?: boolean }
+  options?: CreateSessionOptions
 ): Promise<SessionPublicState> {
   const res = await fetch('/api/sessions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repoPath, provider, startFresh: options?.startFresh }),
+    body: JSON.stringify({
+      repoPath,
+      provider,
+      startFresh: options?.startFresh,
+      tone: options?.tone,
+    }),
   });
 
   const data = (await res.json()) as { session?: SessionPublicState; error?: string };
@@ -214,12 +225,17 @@ export async function streamSessionInit(
   repoPath: string,
   onEvent: (event: ScanSSEEvent) => void,
   provider?: ProviderSelection,
-  options?: { startFresh?: boolean }
+  options?: CreateSessionOptions
 ): Promise<SessionPublicState> {
   const res = await fetch('/api/sessions/stream-init', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repoPath, provider, startFresh: options?.startFresh }),
+    body: JSON.stringify({
+      repoPath,
+      provider,
+      startFresh: options?.startFresh,
+      tone: options?.tone,
+    }),
   });
 
   if (!res.ok || !res.body) {
@@ -360,6 +376,7 @@ export async function patchSession(
     inferredLevel?: UserLevel;
     currentStage?: OnboardingStage;
     provider?: ProviderSelection;
+    tone?: ConversationTone;
   }
 ): Promise<SessionPublicState> {
   const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {

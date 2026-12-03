@@ -6,6 +6,7 @@ import type {
   CodePeekFileResponse,
   CodePeekGitResponse,
   CodePeekLine,
+  ConversationTone,
   HandbookExportFormat,
   KnowledgeGraphModuleNode,
   KnowledgeGraphResponse,
@@ -45,17 +46,21 @@ const providerSchema = z
   })
   .optional();
 
+const toneSchema = z.enum(['kid', 'newbie', 'expert']).optional();
+
 const createSessionSchema = z.object({
   repoPath: z.string().min(1, 'Repository path is required.'),
   provider: providerSchema,
   forceFullScan: z.boolean().optional(),
   startFresh: z.boolean().optional(),
+  tone: toneSchema,
 });
 
 const patchSessionSchema = z.object({
   inferredLevel: z.enum(['uncalibrated', 'foundational', 'intermediate', 'advanced']).optional(),
   currentStage: z.number().int().min(0).max(4).optional(),
   provider: providerSchema,
+  tone: toneSchema,
 });
 
 const refreshKnowledgeSchema = z
@@ -93,6 +98,7 @@ sessionsRouter.post('/', async (c) => {
       knowledgeMap: scanned.knowledgeMap,
       knowledgeStatus: scanned.status,
       startFresh: parsed.data.startFresh,
+      tone: parsed.data.tone,
     });
     return c.json({ session: toPublicState(session) }, 201);
   } catch (err) {
@@ -164,6 +170,7 @@ sessionsRouter.post('/stream-init', async (c) => {
         knowledgeMap: scanned.knowledgeMap,
         knowledgeStatus: scanned.status,
         startFresh: parsed.data.startFresh,
+        tone: parsed.data.tone,
       });
 
       emit({
@@ -634,6 +641,7 @@ sessionsRouter.patch('/:id', async (c) => {
       inferredLevel: parsed.data.inferredLevel as UserLevel | undefined,
       currentStage: parsed.data.currentStage as OnboardingStage | undefined,
       provider: parsed.data.provider as ProviderSelection | undefined,
+      tone: parsed.data.tone as ConversationTone | undefined,
     });
 
     return c.json({ session: toPublicState(session) });

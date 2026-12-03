@@ -220,4 +220,85 @@ describe('Session Persistence, Refresh Recovery & Cross-Session Progress', () =>
     expect(autoSession.diagnostic.inferredLevel).toBe('uncalibrated');
     expect(autoSession.diagnostic.completed).toBe(false);
   });
+
+  it('persists the conversation tone, links it to depth on change, and shapes demo responses', async () => {
+    const app = createApp();
+    const demoProvider = { provider: 'demo', model: 'local-grounded-demo' };
+
+    const defaultRes = await app.request('/api/sessions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ repoPath: process.cwd(), provider: demoProvider, startFresh: true }),
+    });
+    const { session: defaultSession } = (await defaultRes.json()) as { session: SessionPublicState };
+    expect(defaultSession.tone).toBe('newbie');
+
+    const createRes = await app.request('/api/sessions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        repoPath: process.cwd(),
+        provider: demoProvider,
+        startFresh: true,
+        tone: 'kid',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const { session: created } = (await createRes.json()) as { session: SessionPublicState };
+    expect(created.tone).toBe('kid');
+    // Tone on create does not override depth calibration
+    expect(created.diagnostic.inferredLevel).toBe('uncalibrated');
+
+    const chatRes = await app.request(`/api/sessions/${created.id}/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message: "Let's explore System Architecture.", provider: demoProvider }),
+    });
+    const sse = await chatRes.text();
+    expect(sse).toContain('Explain-like-I’m-10 mode');
+    expect(sse).toContain('Big idea:');
+
+    const patchToneRes = await app.request(`/api/sessions/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tone: 'expert' }),
+    });
+    expect(patchToneRes.status).toBe(200);
+    const { session: expertSession } = (await patchToneRes.json()) as { session: SessionPublicState };
+    expect(expertSession.tone).toBe('expert');
+    expect(expertSession.diagnostic.inferredLevel).toBe('advanced');
+    expect(expertSession.diagnostic.completed).toBe(true);
+
+    // An explicit depth in the same patch wins over the tone-linked depth
+    const patchBothRes = await app.request(`/api/sessions/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tone: 'kid', inferredLevel: 'intermediate' }),
+    });
+    const { session: bothSession } = (await patchBothRes.json()) as { session: SessionPublicState };
+    expect(bothSession.tone).toBe('kid');
+    expect(bothSession.diagnostic.inferredLevel).toBe('intermediate');
+
+    const invalidRes = await app.request(`/api/sessions/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tone: 'pirate' }),
+    });
+    expect(invalidRes.status).toBe(400);
+
+    resetSessionsCache();
+    const getRes = await app.request(`/api/sessions/${created.id}`);
+    const { session: restored } = (await getRes.json()) as { session: SessionPublicState };
+    expect(restored.tone).toBe('kid');
+
+    // Legacy session files written before tones existed fall back to the default tone
+    const sessionFile = path.join(tempSessionsDir, `${created.id}.json`);
+    const raw = JSON.parse(await fs.readFile(sessionFile, 'utf8')) as Record<string, unknown>;
+    delete raw.tone;
+    await fs.writeFile(sessionFile, JSON.stringify(raw), 'utf8');
+    resetSessionsCache();
+    const legacyRes = await app.request(`/api/sessions/${created.id}`);
+    const { session: legacy } = (await legacyRes.json()) as { session: SessionPublicState };
+    expect(legacy.tone).toBe('newbie');
+  });
 });

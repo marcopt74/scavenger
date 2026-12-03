@@ -68,6 +68,47 @@ export const STAGE_TO_PILLAR: Record<OnboardingStage, CorePillarId> = {
 
 export type UserLevel = 'uncalibrated' | 'foundational' | 'intermediate' | 'advanced';
 
+export type ConversationTone = 'kid' | 'newbie' | 'expert';
+
+export const CONVERSATION_TONES: readonly ConversationTone[] = ['kid', 'newbie', 'expert'] as const;
+
+export const DEFAULT_TONE: ConversationTone = 'newbie';
+
+/** Depth applied when the user explicitly switches tone (Depth can still be changed independently). */
+export const TONE_TO_LEVEL: Record<ConversationTone, UserLevel> = {
+  kid: 'foundational',
+  newbie: 'intermediate',
+  expert: 'advanced',
+};
+
+export interface ToneOption {
+  value: ConversationTone;
+  label: string;
+  description: string;
+}
+
+export const TONE_OPTIONS: readonly ToneOption[] = [
+  {
+    value: 'kid',
+    label: 'Explain like I’m 10',
+    description: 'Simple but accurate, step-by-step explanations that build on each other',
+  },
+  {
+    value: 'newbie',
+    label: 'New to the project',
+    description: 'Get a new engineer up to speed on the codebase and architecture fast',
+  },
+  {
+    value: 'expert',
+    label: 'Expert',
+    description: 'Detailed, thorough, peer-level explanations',
+  },
+] as const;
+
+export function isConversationTone(value: unknown): value is ConversationTone {
+  return typeof value === 'string' && (CONVERSATION_TONES as readonly string[]).includes(value);
+}
+
 export type ProviderId =
   | 'copilot'
   | 'google'
@@ -392,6 +433,7 @@ export interface SessionPublicState {
   currentStage: OnboardingStage;
   completedStages: OnboardingStage[];
   diagnostic: DiagnosticProfile;
+  tone: ConversationTone;
   learning: LearningState;
   rootRecon: RootReconSummary;
   knowledgeStatus?: KnowledgeBaseStatus;

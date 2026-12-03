@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   ChatMessage,
   CodePeekTarget,
+  ConversationTone,
   CorePillarId,
   HandbookExportFormat,
   HealthInfo,
@@ -43,6 +44,7 @@ import {
   writeStoredTheme,
 } from './utils/theme';
 import type { ThemeMode } from './utils/theme';
+import { readStoredTone, writeStoredTone } from './utils/tone';
 
 const ACTIVE_SESSION_STORAGE_KEY = 'scavenger.activeSessionId';
 
@@ -239,7 +241,7 @@ export function App() {
           }
         },
         provider,
-        options
+        { ...options, tone: readStoredTone() }
       );
       setSession(created);
       writeStoredSessionId(created.id);
@@ -444,6 +446,18 @@ export function App() {
     }
   }
 
+  async function handleChangeTone(tone: ConversationTone) {
+    if (!session) return;
+    writeStoredTone(tone);
+    try {
+      const updated = await patchSession(session.id, { tone });
+      setSession(updated);
+      void refreshSessionsCatalog();
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Failed to update conversation tone.');
+    }
+  }
+
   async function handleSettingsSaved(next: ProviderSelection, nextHealth: HealthInfo) {
     setHealth(nextHealth);
     setProvider(next);
@@ -514,6 +528,7 @@ export function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             theme={theme}
             onToggleTheme={handleToggleTheme}
+            onChangeTone={(tone) => void handleChangeTone(tone)}
             onResetSession={() => {
               setSession(null);
               setCodePeekTarget(null);

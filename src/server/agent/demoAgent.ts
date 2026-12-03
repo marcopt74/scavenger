@@ -25,6 +25,7 @@ import { inferUserLevelFromText, mergeDiagnosticProfile } from '../session/stage
 import { grepSearch, listTree, readFileSlice } from '../tools/fsTools.js';
 import { gitInspect } from '../tools/gitTools.js';
 import { generateConceptVisual } from '../tools/visualTools.js';
+import { getDemoToneIntro, getDemoToneOutro } from './tone.js';
 
 interface DemoRunCallbacks {
   emit: (event: SSEEvent) => void;
@@ -175,11 +176,18 @@ export async function runDemoTurn(
     observedCommitsCount: session.observedCommits.size,
   });
 
+  const toneOutro = getDemoToneOutro(session.tone);
+  if (toneOutro) {
+    responseText = `${responseText.trimEnd()}\n\n${toneOutro}`;
+  }
+
   if (recalibrated) {
     responseText = `> *Calibrated lesson depth to **${recalibrated}**.*\n\n${responseText}`;
   } else if (assessmentPreface) {
     responseText = `${assessmentPreface}${responseText}`;
   }
+
+  responseText = `${getDemoToneIntro(session.tone)}\n\n${responseText}`;
 
   const chunks = responseText.match(/.{1,54}(\s|$)|\n+/g) ?? [responseText];
   for (const chunk of chunks) {

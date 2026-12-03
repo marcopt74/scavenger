@@ -2,6 +2,7 @@ import type { UserLevel } from '../../shared/types.js';
 import { formatKnowledgeMapDigest } from '../knowledge/scannerAgent.js';
 import type { InternalSession } from '../session/sessionStore.js';
 import { buildPedagogySection } from './pedagogy.js';
+import { buildToneSection } from './tone.js';
 
 const LEVEL_RUBRIC: Record<UserLevel, string> = {
   uncalibrated: `ADAPTIVE LEVEL: Uncalibrated (infer from the learner's first replies)
@@ -77,6 +78,8 @@ export function buildSystemPrompt(
 
 ${pedagogySection}
 
+${buildToneSection(session.tone)}
+
 ## Knowledge-First, Deep-Dive-On-Demand Strategy
 - A pre-onboarding **Scanner Agent** has already indexed this repository into a **Repository Knowledge Map** (modules, exported symbols with line numbers, cross-file import/dependency edges, entry points, and core flows).
 - **Fast Orientation First:** When addressing questions about repository purpose, system architecture, module responsibilities, where symbols/components live, or high-level execution flows, leverage the **Pre-Scanned Repository Knowledge Map** below and the \`query_knowledge_map\` tool FIRST. Do not waste turns running broad exploratory \`list_tree\` or \`grep_search\` sweeps for information already in the Knowledge Map.
@@ -119,7 +122,7 @@ ${pedagogySection}
 ## Current Learner Knowledge Map
 - Repository: \`${recon.repoName}\` (${recon.repoPath})
 - Active Topic: **${learning.activeTopicTitle}** (\`${learning.activeTopicId}\`)
-- Diagnostic Profile: level=\`${session.diagnostic.inferredLevel}\`${session.diagnostic.goal ? `, goal="${session.diagnostic.goal}"` : ''}${session.diagnostic.stackFamiliarity ? `, familiarity="${session.diagnostic.stackFamiliarity}"` : ''}
+- Diagnostic Profile: level=\`${session.diagnostic.inferredLevel}\`, tone=\`${session.tone}\`${session.diagnostic.goal ? `, goal="${session.diagnostic.goal}"` : ''}${session.diagnostic.stackFamiliarity ? `, familiarity="${session.diagnostic.stackFamiliarity}"` : ''}
 ${learning.lastAssessmentSummary ? `- Latest Knowledge Signal: ${learning.lastAssessmentSummary}` : ''}
 
 ### Topics & Mastery
