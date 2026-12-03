@@ -1,12 +1,21 @@
 import { ArrowDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ONBOARDING_STAGES } from '../../shared/types';
-import type { ChatMessage, CodePeekTarget, ToolActivity, VisualArtifact } from '../../shared/types';
+import type {
+  ChatMessage,
+  CodePeekTarget,
+  RepoGlossaryTerm,
+  ToolActivity,
+  VisualArtifact,
+} from '../../shared/types';
+import { extractInlineVisualIds } from '../utils/highlightMarkdown';
 import { ConceptVisualCard } from './ConceptVisualCard';
 import { DiagramCard } from './DiagramCard';
 import { LessonFooter } from './LessonFooter';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { SelectionAskPopover } from './SelectionAskPopover';
 import { ToolActivityPill } from './ToolActivityPill';
+import { WalkthroughCard } from './WalkthroughCard';
 
 export const SCROLL_BOTTOM_THRESHOLD_PX = 24;
 
@@ -28,6 +37,7 @@ export function hasUnseenContentBelow(
 }
 
 interface ChatMessageListProps {
+  sessionId?: string;
   messages: ChatMessage[];
   activeTopicTitle: string;
   streamingText: string;
@@ -35,12 +45,16 @@ interface ChatMessageListProps {
   streamingVisuals: VisualArtifact[];
   isStreaming: boolean;
   onSelectPrompt: (prompt: string) => void;
+  onDraftPrompt?: (draft: string) => void;
   onOpenCodePeek?: (target: CodePeekTarget) => void;
   knownFiles?: string[];
+  knownModules?: string[];
+  glossary?: RepoGlossaryTerm[];
   initialHasMoreBelow?: boolean;
 }
 
 export function ChatMessageList({
+  sessionId = 'session',
   messages,
   activeTopicTitle,
   streamingText,
@@ -48,8 +62,11 @@ export function ChatMessageList({
   streamingVisuals,
   isStreaming,
   onSelectPrompt,
+  onDraftPrompt,
   onOpenCodePeek,
   knownFiles,
+  knownModules,
+  glossary,
   initialHasMoreBelow = false,
 }: ChatMessageListProps) {
   const scrollContainerRef = useRef<HTMLElement>(null);
@@ -124,6 +141,11 @@ export function ChatMessageList({
             const isLatestAssistant =
               msg.role === 'assistant' && idx === messages.length - 1 && !isStreaming;
             const label = msg.topicTitle || ONBOARDING_STAGES[msg.stage]?.title || 'Lesson';
+            const msgVisuals = msg.visuals ?? [];
+            const inlineIds = new Set(extractInlineVisualIds(msg.content));
+            const topVisuals = msgVisuals.filter((v) => !inlineIds.has(v.id));
+            const visualsById =
+              msgVisuals.length > 0 ? new Map(msgVisuals.map((v) => [v.id, v])) : undefined;
 
             return (
               <div key={msg.id} className={`msg-row ${msg.role}`}>
@@ -143,22 +165,35 @@ export function ChatMessageList({
                       />
                     )}
 
-                    {msg.visuals && msg.visuals.length > 0 && (
-                      <VisualStack visuals={msg.visuals} />
+                    {topVisuals.length > 0 && (
+                      <VisualStack
+                        visuals={topVisuals}
+                        knownFiles={knownFiles}
+                        knownModules={knownModules}
+                        onOpenCodePeek={onOpenCodePeek}
+                        onAskPrompt={onSelectPrompt}
+                      />
                     )}
 
                     <MarkdownRenderer
                       content={msg.content}
+                      turnKey={`${sessionId}:turn-${idx}`}
                       onOpenCodePeek={onOpenCodePeek}
                       knownFiles={knownFiles}
+                      knownModules={knownModules}
+                      visualsById={visualsById}
+                      glossary={glossary}
+                      onAskPrompt={onSelectPrompt}
                     />
 
                     <LessonFooter
                       checkInQuestions={msg.checkInQuestions}
                       suggestedNextSteps={msg.suggestedNextSteps}
+                      topicTitle={label}
                       isLatest={isLatestAssistant}
                       disabled={isStreaming}
                       onSelectStep={onSelectPrompt}
+                      onDraftPrompt={onDraftPrompt}
                     />
                   </article>
                 )}
@@ -166,42 +201,67 @@ export function ChatMessageList({
             );
           })}
 
-          {isStreaming && (
-            <div className="msg-row assistant">
-              <article className="assistant-turn">
-                <div className="assistant-header">
-                  <span className="assistant-avatar">S</span>
-                  <span>{activeTopicTitle || 'Analyzing repository…'}</span>
-                </div>
-
-                {streamingActivities.length > 0 && (
-                  <ToolActivityPill
-                    activities={streamingActivities}
-                    onOpenCodePeek={onOpenCodePeek}
-                  />
-                )}
-
-                {streamingVisuals.length > 0 && (
-                  <VisualStack visuals={streamingVisuals} />
-                )}
-
-                {streamingText ? (
-                  <MarkdownRenderer
-                    content={streamingText}
-                    isStreaming
-                    onOpenCodePeek={onOpenCodePeek}
-                    knownFiles={knownFiles}
-                  />
-                ) : (
-                  <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>
-                    Preparing grounded response<span className="streaming-cursor" />
+          {isStreaming && (() => {
+            const inlineStreamingIds = new Set(extractInlineVisualIds(streamingText));
+            const topStreamingVisuals = streamingVisuals.filter((v) => !inlineStreamingIds.has(v.id));
+            const streamingVisualsById =
+              streamingVisuals.length > 0
+                ? new Map(streamingVisuals.map((v) => [v.id, v]))
+                : undefined;
+            return (
+              <div className="msg-row assistant">
+                <article className="assistant-turn">
+                  <div className="assistant-header">
+                    <span className="assistant-avatar">S</span>
+                    <span>{activeTopicTitle || 'Analyzing repository…'}</span>
                   </div>
-                )}
-              </article>
-            </div>
-          )}
+
+                  {streamingActivities.length > 0 && (
+                    <ToolActivityPill
+                      activities={streamingActivities}
+                      onOpenCodePeek={onOpenCodePeek}
+                    />
+                  )}
+
+                  {topStreamingVisuals.length > 0 && (
+                    <VisualStack
+                      visuals={topStreamingVisuals}
+                      knownFiles={knownFiles}
+                      knownModules={knownModules}
+                      onOpenCodePeek={onOpenCodePeek}
+                      onAskPrompt={onSelectPrompt}
+                    />
+                  )}
+
+                  {streamingText ? (
+                    <MarkdownRenderer
+                      content={streamingText}
+                      isStreaming
+                      turnKey={`${sessionId}:turn-${messages.length}`}
+                      onOpenCodePeek={onOpenCodePeek}
+                      knownFiles={knownFiles}
+                      knownModules={knownModules}
+                      visualsById={streamingVisualsById}
+                      glossary={glossary}
+                      onAskPrompt={onSelectPrompt}
+                    />
+                  ) : (
+                    <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>
+                      Preparing grounded response<span className="streaming-cursor" />
+                    </div>
+                  )}
+                </article>
+              </div>
+            );
+          })()}
         </div>
       </main>
+
+      <SelectionAskPopover
+        activeTopicTitle={activeTopicTitle}
+        disabled={isStreaming}
+        onSelectPrompt={onSelectPrompt}
+      />
 
       {hasMoreBelow && (
         <div className="scroll-down-cue-anchor">
@@ -227,7 +287,19 @@ export function ChatMessageList({
   );
 }
 
-function VisualStack({ visuals }: { visuals: VisualArtifact[] }) {
+function VisualStack({
+  visuals,
+  knownFiles,
+  knownModules,
+  onOpenCodePeek,
+  onAskPrompt,
+}: {
+  visuals: VisualArtifact[];
+  knownFiles?: string[];
+  knownModules?: string[];
+  onOpenCodePeek?: (target: CodePeekTarget) => void;
+  onAskPrompt?: (prompt: string) => void;
+}) {
   return (
     <div className="visuals-stack">
       {visuals.map((visual) => {
@@ -239,6 +311,10 @@ function VisualStack({ visuals }: { visuals: VisualArtifact[] }) {
               title={visual.title}
               caption={visual.caption}
               source={visual.source}
+              knownFiles={knownFiles}
+              knownModules={knownModules}
+              onOpenCodePeek={onOpenCodePeek}
+              onAskPrompt={onAskPrompt}
             />
           );
         }
@@ -252,6 +328,20 @@ function VisualStack({ visuals }: { visuals: VisualArtifact[] }) {
               source={visual.source}
               preRenderedSvg={visual.svgMarkup}
               preRenderError={visual.renderError}
+              knownFiles={knownFiles}
+              knownModules={knownModules}
+              onOpenCodePeek={onOpenCodePeek}
+              onAskPrompt={onAskPrompt}
+            />
+          );
+        }
+        if (visual.kind === 'walkthrough') {
+          return (
+            <WalkthroughCard
+              key={visual.id}
+              visual={visual}
+              onOpenCodePeek={onOpenCodePeek}
+              onAskPrompt={onAskPrompt}
             />
           );
         }

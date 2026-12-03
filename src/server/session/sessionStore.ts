@@ -14,6 +14,7 @@ import type {
   ConversationTone,
   CorePillarId,
   DiagnosticProfile,
+  ExplanationStyle,
   KnowledgeBaseStatus,
   LearningState,
   LearningTopic,
@@ -586,6 +587,7 @@ export function updateSessionCalibration(
   session: InternalSession,
   patch: {
     inferredLevel?: UserLevel;
+    explanationStyle?: ExplanationStyle;
     currentStage?: OnboardingStage;
     provider?: ProviderSelection;
     tone?: ConversationTone;
@@ -602,6 +604,9 @@ export function updateSessionCalibration(
   if (patch.inferredLevel) {
     session.diagnostic.inferredLevel = patch.inferredLevel;
     session.diagnostic.completed = patch.inferredLevel !== 'uncalibrated';
+  }
+  if (patch.explanationStyle) {
+    session.diagnostic.explanationStyle = patch.explanationStyle;
   }
   if (patch.currentStage !== undefined) {
     session.currentStage = patch.currentStage;

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type {
+  ExplanationStyle,
   HandbookExportFormat,
   LearningTopic,
   RepoProgressSummary,
@@ -37,6 +38,7 @@ export interface LeftToolbarProps {
   onOpenGraphStudio?: () => void;
   onExportHandbook?: (format: HandbookExportFormat) => void;
   onChangeLevel: (level: UserLevel) => void;
+  onChangeExplanationStyle?: (style: ExplanationStyle) => void;
   onOpenProgressModal?: () => void;
 }
 
@@ -72,6 +74,33 @@ export const LEVEL_OPTIONS: Array<{
   },
 ];
 
+export const STYLE_OPTIONS: Array<{
+  value: ExplanationStyle;
+  label: string;
+  desc: string;
+}> = [
+  {
+    value: 'balanced',
+    label: 'Balanced',
+    desc: 'Intuition, example, visual & subtle invariants',
+  },
+  {
+    value: 'visual-first',
+    label: 'Visual-First',
+    desc: 'Lead with diagrams & concise spatial narration',
+  },
+  {
+    value: 'example-driven',
+    label: 'Examples & Traces',
+    desc: 'Concrete inputs & interactive code walkthroughs first',
+  },
+  {
+    value: 'architecture-first',
+    label: 'Architecture & Contracts',
+    desc: 'Boundaries, design contrasts & failure modes',
+  },
+];
+
 const MASTERY_LABELS: Record<TopicMastery, string> = {
   unexplored: 'New',
   introduced: 'Introduced',
@@ -97,6 +126,7 @@ export function LeftToolbar({
   onOpenGraphStudio,
   onExportHandbook,
   onChangeLevel,
+  onChangeExplanationStyle,
   onOpenProgressModal,
 }: LeftToolbarProps) {
   const [isHovered, setIsHovered] = useState(false);
@@ -164,6 +194,9 @@ export function LeftToolbar({
   const currentLevel = session.diagnostic.inferredLevel;
   const currentLevelOption =
     LEVEL_OPTIONS.find((opt) => opt.value === currentLevel) ?? LEVEL_OPTIONS[0];
+  const currentStyle: ExplanationStyle = session.diagnostic.explanationStyle ?? 'balanced';
+  const currentStyleOption =
+    STYLE_OPTIONS.find((opt) => opt.value === currentStyle) ?? STYLE_OPTIONS[0];
   const progressValueText = currentRepoProgress
     ? `${currentRepoProgress.progressPercent}%`
     : `${exploredCount}/${learning.topics.length}`;
@@ -442,7 +475,7 @@ export function LeftToolbar({
               <span className="left-toolbar-label">
                 Depth: {currentLevelOption.label}
               </span>
-              <span className="left-toolbar-sub">Explanation calibration</span>
+              <span className="left-toolbar-sub">{currentStyleOption.label} style</span>
             </span>
             <ChevronRight size={14} className="left-toolbar-chevron" />
           </button>
@@ -470,6 +503,33 @@ export function LeftToolbar({
                   </button>
                 );
               })}
+
+              {onChangeExplanationStyle && (
+                <>
+                  <div className="level-popover-divider" />
+                  <div className="level-popover-title">Explanation Style</div>
+                  {STYLE_OPTIONS.map((opt) => {
+                    const isSelected = currentStyle === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`level-option ${isSelected ? 'selected' : ''}`}
+                        onClick={() => {
+                          onChangeExplanationStyle(opt.value);
+                          setLevelOpen(false);
+                        }}
+                      >
+                        <div className="level-option-top">
+                          <span className="level-option-name">{opt.label}</span>
+                          {isSelected && <Check size={13} className="level-option-check" />}
+                        </div>
+                        <span className="level-option-desc">{opt.desc}</span>
+                      </button>
+                    );
+                  })}
+                </>
+              )}
             </div>
           )}
         </div>

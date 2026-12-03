@@ -4,6 +4,7 @@ import type {
   CodePeekTarget,
   ConversationTone,
   CorePillarId,
+  ExplanationStyle,
   HandbookExportFormat,
   HealthInfo,
   LearningTopic,
@@ -104,6 +105,7 @@ export function App() {
   const [progressModalOpen, setProgressModalOpen] = useState(false);
   const [graphStudioOpen, setGraphStudioOpen] = useState(false);
   const [codePeekTarget, setCodePeekTarget] = useState<CodePeekTarget | null>(null);
+  const [draftRequest, setDraftRequest] = useState<{ id: number; text: string } | null>(null);
 
   useEffect(() => {
     applyDocumentTheme(theme);
@@ -112,6 +114,14 @@ export function App() {
 
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => toggleThemeMode(prev));
+  }, []);
+
+  const handleOpenCodePeek = useCallback((target: CodePeekTarget) => {
+    setCodePeekTarget(target);
+  }, []);
+
+  const handleDraftPrompt = useCallback((draft: string) => {
+    setDraftRequest({ id: Date.now(), text: draft });
   }, []);
 
   const refreshSessionsCatalog = useCallback(async () => {
@@ -458,6 +468,17 @@ export function App() {
     }
   }
 
+  async function handleChangeExplanationStyle(style: ExplanationStyle) {
+    if (!session) return;
+    try {
+      const updated = await patchSession(session.id, { explanationStyle: style });
+      setSession(updated);
+      void refreshSessionsCatalog();
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Failed to update explanation style.');
+    }
+  }
+
   async function handleSettingsSaved(next: ProviderSelection, nextHealth: HealthInfo) {
     setHealth(nextHealth);
     setProvider(next);
@@ -495,6 +516,13 @@ export function App() {
     }
     return [...set];
   }, [session]);
+
+  const knownModules = useMemo(
+    () => (session?.knowledgeStatus?.modules ?? []).map((m) => m.id),
+    [session]
+  );
+
+  const glossary = session?.knowledgeStatus?.glossary;
 
   return (
     <div className="app-shell">
@@ -558,6 +586,7 @@ export function App() {
               onOpenGraphStudio={() => setGraphStudioOpen(true)}
               onExportHandbook={(format) => void handleExportHandbook(format)}
               onChangeLevel={handleChangeLevel}
+              onChangeExplanationStyle={handleChangeExplanationStyle}
               onOpenProgressModal={() => {
                 void refreshSessionsCatalog();
                 setProgressModalOpen(true);
@@ -572,6 +601,7 @@ export function App() {
               )}
 
               <ChatMessageList
+                sessionId={session.id}
                 messages={session.messages}
                 activeTopicTitle={session.learning.activeTopicTitle}
                 streamingText={streamingText}
@@ -579,8 +609,11 @@ export function App() {
                 streamingVisuals={streamingVisuals}
                 isStreaming={isStreaming}
                 onSelectPrompt={(prompt) => void handleSend(prompt)}
-                onOpenCodePeek={(target) => setCodePeekTarget(target)}
+                onDraftPrompt={handleDraftPrompt}
+                onOpenCodePeek={handleOpenCodePeek}
                 knownFiles={knownFiles}
+                knownModules={knownModules}
+                glossary={glossary}
               />
 
               {chatError && (
@@ -602,6 +635,7 @@ export function App() {
                 streamingText={streamingText}
                 streamingActivities={streamingActivities}
                 streamingVisuals={streamingVisuals}
+                draftRequest={draftRequest}
                 onSend={(prompt) => void handleSend(prompt)}
               />
             </div>

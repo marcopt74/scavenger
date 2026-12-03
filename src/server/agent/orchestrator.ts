@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { stepCountIs, streamText } from 'ai';
+import type { ModelMessage } from 'ai';
 import type {
   ChatMessage,
   CheckInQuestion,
@@ -21,12 +22,74 @@ import { checkD2Available } from '../tools/visualTools.js';
 import { runDemoTurn } from './demoAgent.js';
 import { buildSystemPrompt } from './systemPrompt.js';
 
+const sessionTurnQueues = new Map<string, Promise<unknown>>();
+
+function toError(value: unknown): Error {
+  if (value instanceof Error) return value;
+  if (typeof value === 'string' && value.trim()) return new Error(value);
+  return new Error('Unexpected agent stream error.');
+}
+
+async function consumeStreamText(
+  fullStream: AsyncIterable<{ type: string; text?: string; error?: unknown }>,
+  opts: {
+    abortSignal?: AbortSignal;
+    getStreamError: () => unknown;
+    onDelta: (delta: string) => void;
+  }
+): Promise<void> {
+  let chunkError: unknown = null;
+  for await (const part of fullStream) {
+    if (part.type === 'text-delta' && part.text) {
+      opts.onDelta(part.text);
+    } else if (part.type === 'error' && !chunkError) {
+      chunkError = part.error;
+    }
+  }
+  if (opts.abortSignal?.aborted) {
+    throw new Error('Request aborted.');
+  }
+  const err = opts.getStreamError() ?? chunkError;
+  if (err) {
+    throw toError(err);
+  }
+}
+
+function runSerializedForSession<T>(sessionId: string, task: () => Promise<T>): Promise<T> {
+  const prev = sessionTurnQueues.get(sessionId) ?? Promise.resolve();
+  const next = prev.then(task, task);
+  const tail = next.catch(() => undefined);
+  sessionTurnQueues.set(sessionId, tail);
+  return next.finally(() => {
+    if (sessionTurnQueues.get(sessionId) === tail) {
+      sessionTurnQueues.delete(sessionId);
+    }
+  });
+}
+
 export async function runOnboardingTurn(
   session: InternalSession,
   userText: string,
   emit: (event: SSEEvent) => void,
-  providerOverride?: ProviderSelection
+  providerOverride?: ProviderSelection,
+  options?: { abortSignal?: AbortSignal }
 ): Promise<ChatMessage> {
+  return runSerializedForSession(session.id, () =>
+    runOnboardingTurnInternal(session, userText, emit, providerOverride, options)
+  );
+}
+
+async function runOnboardingTurnInternal(
+  session: InternalSession,
+  userText: string,
+  emit: (event: SSEEvent) => void,
+  providerOverride?: ProviderSelection,
+  options?: { abortSignal?: AbortSignal }
+): Promise<ChatMessage> {
+  if (options?.abortSignal?.aborted) {
+    throw new Error('Request aborted.');
+  }
+
   const userMessage: ChatMessage = {
     id: `msg_${crypto.randomUUID().slice(0, 8)}`,
     role: 'user',
@@ -89,13 +152,22 @@ export async function runOnboardingTurn(
 
   let fullText = '';
 
+  const recordVisualAndMaybeAnchor = (v: VisualArtifact, isLiveLlmTurn: boolean) => {
+    visuals.push(v);
+    if (isLiveLlmTurn && fullText.trim().length > 0 && !fullText.includes(`[[visual:${v.id}]]`)) {
+      const anchor = `\n\n[[visual:${v.id}]]\n\n`;
+      fullText += anchor;
+      emit({ type: 'text-delta', delta: anchor });
+    }
+  };
+
   try {
-    const model = resolveLanguageModel(activeProvider);
+    const model = resolveLanguageModel(activeProvider, { sessionKey: session.id });
 
     if (!model) {
       fullText = await runDemoTurn(session, userText, {
         emit,
-        recordVisual,
+        recordVisual: (v) => recordVisualAndMaybeAnchor(v, false),
         recordActivity,
         recordLessonFooter,
         recalibrated,
@@ -104,17 +176,18 @@ export async function runOnboardingTurn(
       const d2Available = await checkD2Available();
       const tools = createAgentTools(session, {
         emit,
-        recordVisual,
+        recordVisual: (v) => recordVisualAndMaybeAnchor(v, true),
         recordActivity,
         recordLessonFooter,
       });
 
       const system = buildSystemPrompt(session, { d2Available });
-      const conversation = session.messages.map((m) => ({
+      const conversation: ModelMessage[] = session.messages.map((m) => ({
         role: m.role,
         content: m.content,
       }));
 
+      let streamError: unknown = null;
       const result = streamText({
         model,
         system,
@@ -122,18 +195,87 @@ export async function runOnboardingTurn(
         tools,
         stopWhen: stepCountIs(14),
         temperature: 0.5,
+        abortSignal: options?.abortSignal,
+        onError: ({ error }) => {
+          if (!streamError) streamError = error;
+        },
       });
 
-      for await (const delta of result.textStream) {
-        if (delta) {
+      await consumeStreamText(result.fullStream, {
+        abortSignal: options?.abortSignal,
+        getStreamError: () => streamError,
+        onDelta: (delta) => {
           fullText += delta;
           emit({ type: 'text-delta', delta });
+        },
+      });
+
+      // If the model spent its steps calling tools without producing prose, run one tool-free synthesis pass
+      if (!fullText.trim() && toolActivities.length > 0) {
+        let responseMessages: ModelMessage[] = [];
+        try {
+          const resp = await result.response;
+          if (Array.isArray(resp.messages)) {
+            responseMessages = resp.messages;
+          }
+        } catch {
+          // Proceed with conversation history if response metadata could not be collected
+        }
+
+        const synthesisMessages: ModelMessage[] = [
+          ...conversation,
+          ...responseMessages,
+          {
+            role: 'user',
+            content:
+              'You have finished inspecting the repository and running tools for this turn. Now write the complete, clear Markdown onboarding explanation for the learner directly without calling any tools.',
+          },
+        ];
+
+        let synthError: unknown = null;
+        const synthResult = streamText({
+          model,
+          system,
+          messages: synthesisMessages,
+          temperature: 0.5,
+          abortSignal: options?.abortSignal,
+          onError: ({ error }) => {
+            if (!synthError) synthError = error;
+          },
+        });
+
+        await consumeStreamText(synthResult.fullStream, {
+          abortSignal: options?.abortSignal,
+          getStreamError: () => synthError,
+          onDelta: (delta) => {
+            fullText += delta;
+            emit({ type: 'text-delta', delta });
+          },
+        });
+      }
+
+      // Final empty-output guard for live LLM turns
+      if (!fullText.trim()) {
+        if (visuals.length > 0) {
+          const fallbackAnchors = visuals.map((v) => `[[visual:${v.id}]]`).join('\n\n');
+          fullText = fallbackAnchors;
+          emit({ type: 'text-delta', delta: fallbackAnchors });
+        } else {
+          throw new Error(
+            'The model returned an empty response. Please retry or check your provider settings.'
+          );
         }
       }
     }
   } catch (err) {
+    const idx = session.messages.findIndex((m) => m.id === userMessage.id);
+    if (idx >= 0) {
+      session.messages.splice(idx, 1);
+    }
     const message = err instanceof Error ? err.message : 'Unexpected agent error.';
-    emit({ type: 'error', error: message });
+    if (!options?.abortSignal?.aborted) {
+      emit({ type: 'error', error: message });
+    }
     throw err;
   }
 

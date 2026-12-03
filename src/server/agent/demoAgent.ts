@@ -24,6 +24,7 @@ import type { InternalSession } from '../session/sessionStore.js';
 import { inferUserLevelFromText, mergeDiagnosticProfile } from '../session/stageMachine.js';
 import { grepSearch, listTree, readFileSlice } from '../tools/fsTools.js';
 import { gitInspect } from '../tools/gitTools.js';
+import { buildWalkthroughArtifact } from '../tools/agentTools.js';
 import { generateConceptVisual } from '../tools/visualTools.js';
 import { getDemoToneIntro, getDemoToneOutro } from './tone.js';
 
@@ -410,6 +411,8 @@ async function buildCustomTopicLesson(
     text: [
       `### Understanding ${cleanTitle}`,
       '',
+      `> **In one sentence:** **${cleanTitle}** isolates a focused responsibility in ${primaryFile ? `\`${primaryFile}\`` : `\`${session.repoName}\``} so upstream callers rely on a clean contract instead of internal details.`,
+      '',
       hookParagraph,
       '',
       `#### How the Pieces Depend on Each Other`,
@@ -612,6 +615,8 @@ async function buildPillarLesson(
     return {
       text: [
         `### What \`${recon.repoName}\` Exists to Solve`,
+        '',
+        `> **In one sentence:** \`${recon.repoName}\` separates root environment contracts from domain modules so contributors know where configuration ends and runtime logic begins.`,
         '',
         `${readmeSummary} *(Grounded directly in your local repository at **${level}** depth.)*`,
         '',
@@ -891,9 +896,55 @@ async function buildPillarLesson(
           ? `To see how \`${session.repoName}\` behaves under real runtime pressure, trace control and state transitions over time starting at \`${inspectedPath}\` (${totalLines} lines). Watch where validation happens relative to side effects and how errors unwind back across the boundary.`
           : `Architecture only really clicks when you watch it move **over time**. Starting at \`${inspectedPath}\` (${totalLines} lines), let's trace one full cycle from initial trigger to completed output.`;
 
+    let walkthroughVisualId: string | null = null;
+    if (preferred) {
+      const walkthrough = await emitToolStep(
+        callbacks,
+        'render_walkthrough',
+        `Built interactive walkthrough for ${inspectedPath}`,
+        inspectedPath,
+        () =>
+          buildWalkthroughArtifact(session, {
+            title: `Step-by-Step Execution — ${inspectedPath}`,
+            scenario: `An external trigger enters ${inspectedPath} and flows through its collaborators.`,
+            caption: 'Grounded code slices from the repository for each execution phase.',
+            steps: [
+              {
+                title: 'Enter & Validate at Boundary',
+                summary: `Incoming input arrives at ${inspectedPath} where entry contracts and imports are wired.`,
+                filePath: inspectedPath,
+                startLine: 1,
+                endLine: 10,
+                stateBefore: 'Raw external request / trigger',
+                stateAfter: 'Validated context ready for delegation',
+                whyItMatters: 'Validating at the outermost boundary prevents downstream modules from guessing.',
+              },
+              {
+                title: 'Delegate Core Domain Work',
+                summary:
+                  symbols.length > 0
+                    ? `Control invokes core routines (${symbols.slice(0, 2).join(', ')}) to perform focused work.`
+                    : `Control delegates focused work to imported collaborators (${imports.slice(0, 2).join(', ') || 'internal helpers'}).`,
+                filePath: inspectedPath,
+                startLine: Math.min(Math.max(1, totalLines - 12), 15),
+                endLine: Math.min(Math.max(1, totalLines), 26),
+                stateBefore: 'Validated input + context',
+                stateAfter: 'Structured result or guarded error',
+                whyItMatters: 'Keeping orchestration thin makes each collaborator independently testable.',
+              },
+            ],
+          })
+      );
+      callbacks.recordVisual(walkthrough);
+      callbacks.emit({ type: 'visual', visual: walkthrough });
+      walkthroughVisualId = walkthrough.id;
+    }
+
     return {
       text: [
         `### Watching a Core Flow Unfold Over Time`,
+        '',
+        `> **In one sentence:** \`${inspectedPath}\` acts as the runtime choreographer—validating incoming triggers first, delegating work cleanly, and returning a predictable result.`,
         '',
         levelTone,
         '',
@@ -901,6 +952,7 @@ async function buildPillarLesson(
         importStory,
         '',
         `#### Step-by-Step Timeline`,
+        ...(walkthroughVisualId ? [`[[visual:${walkthroughVisualId}]]`, ''] : []),
         `${symbolStory} first, an external trigger enters \`${inspectedPath}\` at the boundary. Before heavy work starts, the entry layer establishes context and hands validated inputs to its collaborators. While that delegated work runs, state transitions happen inside focused modules rather than leaking everywhere—and only when the result settles does control return to the caller.`,
         '',
         `> **Subtle behavior to notice:** Pay attention to the *order* of steps 2–5 in the sequence diagram above. Whenever async work or streaming is involved, ==returning before downstream promises settle or mutating state before validation finishes creates invisible race conditions==.`,

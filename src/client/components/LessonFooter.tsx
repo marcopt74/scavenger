@@ -1,12 +1,22 @@
-import { ArrowUpRight, Compass, HelpCircle } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Compass,
+  GitCompareArrows,
+  HelpCircle,
+  Lightbulb,
+  MessageSquarePlus,
+  Sparkles,
+} from 'lucide-react';
 import type { CheckInQuestion, SuggestedNextStep } from '../../shared/types';
 
 interface LessonFooterProps {
   checkInQuestions?: CheckInQuestion[];
   suggestedNextSteps?: SuggestedNextStep[];
+  topicTitle?: string;
   isLatest: boolean;
   disabled: boolean;
   onSelectStep: (prompt: string) => void;
+  onDraftPrompt?: (draft: string) => void;
 }
 
 const KIND_LABELS: Record<SuggestedNextStep['kind'], string> = {
@@ -19,9 +29,11 @@ const KIND_LABELS: Record<SuggestedNextStep['kind'], string> = {
 export function LessonFooter({
   checkInQuestions,
   suggestedNextSteps,
+  topicTitle,
   isLatest,
   disabled,
   onSelectStep,
+  onDraftPrompt,
 }: LessonFooterProps) {
   const hasQuestions = Boolean(checkInQuestions && checkInQuestions.length > 0);
   const hasSteps = Boolean(suggestedNextSteps && suggestedNextSteps.length > 0);
@@ -72,8 +84,53 @@ export function LessonFooter({
     );
   }
 
+  const topicLabel = topicTitle || 'this topic';
+
   return (
     <div className="lesson-footer">
+      <div className="lesson-clarity-bar" aria-label="Quick clarity actions">
+        <span className="lesson-clarity-label">Need another angle?</span>
+        <button
+          type="button"
+          className="lesson-clarity-btn"
+          disabled={disabled}
+          onClick={() =>
+            onSelectStep(
+              `Explain "${topicLabel}" more simply using a clear everyday analogy and no heavy jargon.`
+            )
+          }
+        >
+          <Lightbulb size={12} />
+          <span>Explain simpler</span>
+        </button>
+        <button
+          type="button"
+          className="lesson-clarity-btn"
+          disabled={disabled}
+          onClick={() =>
+            onSelectStep(
+              `Walk me through "${topicLabel}" with a concrete input → output example and interactive walkthrough.`
+            )
+          }
+        >
+          <Sparkles size={12} />
+          <span>Concrete example</span>
+        </button>
+        <button
+          type="button"
+          className="lesson-clarity-btn"
+          disabled={disabled}
+          onClick={() =>
+            onSelectStep(
+              `Compare the design of "${topicLabel}" against the naive alternative—what breaks without this structure?`
+            )
+          }
+        >
+          <GitCompareArrows size={12} />
+          <span>Compare alternatives</span>
+        </button>
+      </div>
+
       {hasQuestions && (
         <section className="checkin-card" aria-label="Optional quick check">
           <div className="checkin-header">
@@ -84,8 +141,38 @@ export function LessonFooter({
           <ol className="checkin-list">
             {checkInQuestions!.slice(0, 3).map((q) => (
               <li key={q.id} className="checkin-item">
-                <span>{q.question}</span>
-                {q.focus && <span className="checkin-focus-tag">{q.focus}</span>}
+                <div className="checkin-item-row">
+                  <span>{q.question}</span>
+                  {q.focus && <span className="checkin-focus-tag">{q.focus}</span>}
+                </div>
+                <div className="checkin-item-actions">
+                  {onDraftPrompt && (
+                    <button
+                      type="button"
+                      className="checkin-action-btn"
+                      disabled={disabled}
+                      onClick={() =>
+                        onDraftPrompt(`Re: ${q.focus || 'Quick check'} — `)
+                      }
+                    >
+                      <MessageSquarePlus size={12} />
+                      <span>Answer</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="checkin-action-btn is-help"
+                    disabled={disabled}
+                    onClick={() =>
+                      onSelectStep(
+                        `I'm not sure about this check-in question: "${q.question}" — can you break it down simply with an analogy and a concrete example from the repo?`
+                      )
+                    }
+                  >
+                    <Lightbulb size={12} />
+                    <span>Not sure — explain</span>
+                  </button>
+                </div>
               </li>
             ))}
           </ol>

@@ -1,6 +1,18 @@
-import { Check, Copy, Download, ImageDown, Maximize2, PenTool, Sparkles } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Download,
+  FileCode,
+  ImageDown,
+  Maximize2,
+  PenTool,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import type { CodePeekTarget } from '../../shared/types';
 import { renderD2Diagram } from '../api/client';
+import { parseCodeCitation } from '../utils/citationParser';
 import {
   downloadSvgAsPng,
   downloadSvgMarkup,
@@ -19,6 +31,10 @@ export interface DiagramCardProps {
   source: string;
   preRenderedSvg?: string;
   preRenderError?: string;
+  knownFiles?: string[];
+  knownModules?: string[];
+  onOpenCodePeek?: (target: CodePeekTarget) => void;
+  onAskPrompt?: (prompt: string) => void;
 }
 
 export function DiagramCard({
@@ -28,6 +44,10 @@ export function DiagramCard({
   source,
   preRenderedSvg,
   preRenderError,
+  knownFiles,
+  knownModules,
+  onOpenCodePeek,
+  onAskPrompt,
 }: DiagramCardProps) {
   const [look, setLook] = useState<MermaidLook>('classic');
   const [theme, setTheme] = useState<ThemeMode>(() => getDocumentTheme());
@@ -36,6 +56,11 @@ export function DiagramCard({
   const [loading, setLoading] = useState<boolean>(!preRenderedSvg && !preRenderError);
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [selectedNode, setSelectedNode] = useState<{
+    label: string;
+    fileTarget: CodePeekTarget | null;
+    matchedModule: string | null;
+  } | null>(null);
 
   useEffect(() => {
     function handleThemeChange(e: Event) {
@@ -99,6 +124,43 @@ export function DiagramCard({
     } catch {
       // ignore clipboard denial
     }
+  }
+
+  const isInteractive = Boolean(onOpenCodePeek || onAskPrompt);
+
+  function handleDiagramClick(e: React.MouseEvent<HTMLDivElement>) {
+    if (!isInteractive) return;
+    const targetEl = e.target as Element | null;
+    if (!targetEl) return;
+    const nodeEl = targetEl.closest('.node, .actor, .cluster-label');
+    if (!nodeEl) return;
+
+    const rawLabel = (nodeEl.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!rawLabel || rawLabel.length > 120) return;
+
+    let fileTarget = parseCodeCitation(rawLabel, { knownFiles });
+    if (!fileTarget) {
+      const tokens = rawLabel.split(/[\s(),;]+/).filter(Boolean);
+      for (const tok of tokens) {
+        const parsed = parseCodeCitation(tok, { knownFiles });
+        if (parsed) {
+          fileTarget = parsed;
+          break;
+        }
+      }
+    }
+
+    const lowerLabel = rawLabel.toLowerCase();
+    const matchedModule =
+      knownModules?.find(
+        (m) => lowerLabel.includes(m.toLowerCase()) || m.toLowerCase() === lowerLabel
+      ) ?? null;
+
+    setSelectedNode({
+      label: rawLabel,
+      fileTarget,
+      matchedModule,
+    });
   }
 
   const badgeLabel = format === 'mermaid' ? 'Diagram' : 'D2';
@@ -194,7 +256,8 @@ export function DiagramCard({
             </div>
           ) : svg ? (
             <div
-              className={`visual-svg-host diagram-svg-host ${loading ? 'is-refreshing' : ''}`}
+              className={`visual-svg-host diagram-svg-host ${loading ? 'is-refreshing' : ''}${isInteractive ? ' is-interactive' : ''}`}
+              onClick={handleDiagramClick}
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           ) : (
@@ -212,6 +275,52 @@ export function DiagramCard({
             </div>
           )}
         </div>
+
+        {selectedNode && (
+          <div className="diagram-node-bar" role="region" aria-label="Selected diagram node">
+            <span className="diagram-node-label" title={selectedNode.label}>
+              {selectedNode.label}
+            </span>
+            <div className="diagram-node-actions">
+              {selectedNode.fileTarget && onOpenCodePeek && (
+                <button
+                  type="button"
+                  className="diagram-node-btn is-primary"
+                  onClick={() => onOpenCodePeek(selectedNode.fileTarget!)}
+                >
+                  <FileCode size={12} />
+                  <span>Peek file</span>
+                </button>
+              )}
+              {onAskPrompt && (
+                <button
+                  type="button"
+                  className="diagram-node-btn"
+                  onClick={() => {
+                    const targetDesc = selectedNode.matchedModule
+                      ? `the \`${selectedNode.matchedModule}\` module ("${selectedNode.label}")`
+                      : `"${selectedNode.label}"`;
+                    onAskPrompt(
+                      `Explain ${targetDesc} from the "${title}" diagram—what problem does it solve and how does it interact with its neighbors?`
+                    );
+                    setSelectedNode(null);
+                  }}
+                >
+                  <Sparkles size={12} />
+                  <span>Explain this</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="diagram-node-close"
+                onClick={() => setSelectedNode(null)}
+                aria-label="Dismiss node selection"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          </div>
+        )}
 
         {caption && <figcaption className="visual-card-caption">{caption}</figcaption>}
       </figure>

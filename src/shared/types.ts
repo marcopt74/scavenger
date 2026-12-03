@@ -109,7 +109,14 @@ export function isConversationTone(value: unknown): value is ConversationTone {
   return typeof value === 'string' && (CONVERSATION_TONES as readonly string[]).includes(value);
 }
 
+export type ExplanationStyle =
+  | 'balanced'
+  | 'visual-first'
+  | 'example-driven'
+  | 'architecture-first';
+
 export type ProviderId =
+  | 'agy'
   | 'copilot'
   | 'google'
   | 'openai'
@@ -128,6 +135,7 @@ export interface DiagnosticProfile {
   goal?: string;
   preferredDepth?: string;
   inferredLevel: UserLevel;
+  explanationStyle?: ExplanationStyle;
   completed: boolean;
 }
 
@@ -284,12 +292,19 @@ export interface RepoKnowledgeStats {
   durationMs: number;
 }
 
+export interface RepoGlossaryTerm {
+  term: string;
+  plainDefinition: string;
+  relatedFile?: string;
+}
+
 export interface RepoKnowledgeSummary {
   purpose: string;
   architectureOverview: string;
   entryPoints: RepoEntryPoint[];
   coreFlows: RepoCoreFlow[];
   conventions: string[];
+  glossary?: RepoGlossaryTerm[];
 }
 
 export interface RepoKnowledgeMap {
@@ -334,6 +349,7 @@ export interface KnowledgeBaseStatus {
   }>;
   entryPoints?: RepoEntryPoint[];
   coreFlows?: RepoCoreFlow[];
+  glossary?: RepoGlossaryTerm[];
   errorMessage?: string;
 }
 
@@ -372,6 +388,21 @@ export interface ConceptVisualElement {
   role: string;
 }
 
+export interface WalkthroughStep {
+  stepNumber: number;
+  title: string;
+  summary: string;
+  filePath?: string;
+  startLine?: number;
+  endLine?: number;
+  symbol?: string;
+  codeSnippet?: string;
+  language?: string;
+  stateBefore?: string;
+  stateAfter?: string;
+  whyItMatters?: string;
+}
+
 export type VisualArtifact =
   | {
       id: string;
@@ -402,6 +433,14 @@ export type VisualArtifact =
       svgMarkup?: string;
       isFallback: boolean;
       fallbackReason?: string;
+    }
+  | {
+      id: string;
+      kind: 'walkthrough';
+      title: string;
+      caption?: string;
+      scenario: string;
+      steps: WalkthroughStep[];
     };
 
 export interface ToolActivity {
@@ -526,6 +565,13 @@ export interface ProviderModelPreset {
 }
 
 export const PROVIDER_MODEL_PRESETS: Record<ProviderId, readonly ProviderModelPreset[]> = {
+  agy: [
+    { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)', note: 'Balanced depth & speed' },
+    { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)', note: 'Fast balanced reasoning' },
+    { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen (High)', note: 'Rapid everyday coding' },
+    { id: 'gemini-4-argon-high', label: 'Gemini 4 Argon (High)', note: 'Frontier engineering' },
+    { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)', note: 'Deep architecture' },
+  ],
   copilot: [
     { id: 'gpt-4.1', label: 'GPT-4.1', note: 'GitHub Copilot default' },
     { id: 'gpt-4o', label: 'GPT-4o', note: 'Fast & versatile' },
@@ -568,6 +614,20 @@ export interface ProviderPublicConfig {
   keySource: SecretSource;
   sourceDetail?: string;
   ready: boolean;
+}
+
+export interface AgyModelsResponse {
+  models: ProviderModelPreset[];
+  source: 'live' | 'presets';
+  installed: boolean;
+  authenticated: boolean;
+  error?: string;
+}
+
+export interface AgyLoginResponse {
+  status: 'started' | 'already-authenticated' | 'not-installed' | 'error';
+  message: string;
+  verificationUrl?: string;
 }
 
 export interface CopilotModelsResponse {

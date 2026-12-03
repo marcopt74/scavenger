@@ -1,0 +1,35 @@
+schemaVersion: 1
+id: scavenger
+name: Scavenger
+description: Read-only repository onboarding agent (Hono + React SPA + SSE)
+subdomain: scavenger
+runtime: node
+mode: process
+tags: [codebase, onboarding, sse, typescript]
+
+command:
+  - node
+  - dist/server/server/index.js
+
+cwd: "."
+
+env:
+  HOST: "${HOST}"
+  PORT: "${PORT}"
+  INFRA_PUBLIC_ORIGIN: "${PUBLIC_ORIGIN}"
+
+health:
+  path: /api/health
+  intervalMs: 250
+  timeoutMs: 20000
+
+lifecycle:
+  idleTimeoutSec: 900
+  shutdownTimeoutMs: 8000
+  autostart: false
+
+proxy:
+  streaming: true
+  requestTimeoutMs: 600000
+  websocket: false
+  preserveHost: true

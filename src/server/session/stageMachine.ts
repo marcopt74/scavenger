@@ -99,6 +99,7 @@ export function mergeDiagnosticProfile(
     goal: patch.goal ?? existing.goal,
     preferredDepth: patch.preferredDepth ?? existing.preferredDepth,
     inferredLevel: patch.inferredLevel ?? existing.inferredLevel,
+    explanationStyle: patch.explanationStyle ?? existing.explanationStyle,
     completed: patch.completed ?? existing.completed,
   };
 }

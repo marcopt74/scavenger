@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { RootReconSummary } from '../src/shared/types.js';
-import { buildPedagogySection, getProgressionBalance } from '../src/server/agent/pedagogy.js';
+import {
+  buildPedagogySection,
+  getExplanationStyleGuidance,
+  getProgressionBalance,
+} from '../src/server/agent/pedagogy.js';
 import { buildSystemPrompt } from '../src/server/agent/systemPrompt.js';
 import { createSession } from '../src/server/session/sessionStore.js';
 
@@ -87,5 +91,28 @@ describe('pedagogy (Whiteboard Mentor lesson craft & dynamic progression)', () =
     expect(buildSystemPrompt(session, { d2Available: false })).toContain(
       'TONE: New Engineer Joining the Project'
     );
+  });
+
+  it('includes BLUF, Concrete-Before-Abstract, Contrast, Jargon Budget, Cross-Lesson Anchoring, and Explanation Style lenses', () => {
+    const section = buildPedagogySection({
+      level: 'intermediate',
+      activeMastery: 'developing',
+      activeTopicTitle: 'Streaming Orchestrator',
+      style: 'example-driven',
+      masteredTopics: ['Root Recon & Calibration', 'Path Guardrails'],
+    });
+
+    expect(section).toContain('In one sentence:');
+    expect(section).toContain('Concrete example:');
+    expect(section).toContain('Contrast-Driven Clarity');
+    expect(section).toContain('Jargon Budget');
+    expect(section).toContain('Root Recon & Calibration, Path Guardrails');
+    expect(section).toContain('render_walkthrough');
+    expect(section).toContain('Under the hood:');
+
+    expect(getExplanationStyleGuidance('visual-first')).toContain('Visual-First');
+    expect(getExplanationStyleGuidance('example-driven')).toContain('Example-Driven');
+    expect(getExplanationStyleGuidance('architecture-first')).toContain('Architecture-First');
+    expect(getExplanationStyleGuidance('balanced')).toContain('Balanced');
   });
 });

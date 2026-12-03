@@ -164,3 +164,11 @@ export async function computeGitDiffSince(
     };
   }
 }
+
+/**
+ * Stops and clears any active git watchers during graceful server shutdown.
+ * Currently git inspection is on-demand and lock-free, so this is a safe no-op hook.
+ */
+export function stopAllGitWatchers(): void {
+  // No persistent background watchers to close yet.
+}

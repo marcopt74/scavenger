@@ -30,10 +30,16 @@ export function buildSystemPrompt(
   const learning = session.learning;
   const activeTopic = learning.topics.find((t) => t.id === learning.activeTopicId);
 
+  const masteredTopics = learning.topics
+    .filter((t) => (t.mastery === 'solid' || t.mastery === 'developing') && t.id !== learning.activeTopicId)
+    .map((t) => t.title);
+
   const pedagogySection = buildPedagogySection({
     level: session.diagnostic.inferredLevel,
     activeMastery: activeTopic?.mastery ?? 'introduced',
     activeTopicTitle: learning.activeTopicTitle,
+    style: session.diagnostic.explanationStyle,
+    masteredTopics,
   });
 
   const knowledgeMapLines = learning.topics
@@ -106,7 +112,9 @@ ${buildToneSection(session.tone)}
      - Tag flowchart nodes with pre-styled semantic classes (\`:::entry\`, \`:::core\`, \`:::guard\`, \`:::data\`, \`:::external\`) for clean multi-tone visual hierarchy (no manual \`classDef\` boilerplate needed).
      - In \`sequenceDiagram\`s, use \`autonumber\`, \`activate\`/\`deactivate\`, and brief \`Note\` callouts to spotlight invariants.
      - Do NOT repeat raw Mermaid blocks in prose when calling \`render_diagram\`.
+   - Call \`render_walkthrough\` whenever walking through a multi-step execution flow or state transition across 2–5 files so the learner can step interactively through real grounded code slices and \`before → after\` state transitions instead of parsing dense chronological prose.
    - Call \`generate_concept_visual\` when a conceptual metaphor anchors a foundational mental model, picking the best \`layout\` (\`pipeline\`, \`hub\`, or \`layers\`) and \`accent\` (\`cobalt\`, \`emerald\`, \`violet\`, or \`amber\`).
+   - **Inline Visual Placement:** Visuals emitted mid-lesson are automatically anchored inline right where you invoke the tool (or you may place \`[[visual:vis_id]]\` on its own line in prose).
 4. **Sync Knowledge Map + Quick Check (≤ 3 Qs) + Suggested Next Steps (2–3):**
    - On EVERY substantive lesson turn, call \`update_learning_state\` with:
      - \`activeTopic\`: topic id/title, \`kind\` (\`"pillar"\` or \`"custom"\`), \`pillarId\` (if core pillar), \`mastery\`, \`notes\`, and grounded \`relatedFiles\`.
@@ -122,7 +130,7 @@ ${buildToneSection(session.tone)}
 ## Current Learner Knowledge Map
 - Repository: \`${recon.repoName}\` (${recon.repoPath})
 - Active Topic: **${learning.activeTopicTitle}** (\`${learning.activeTopicId}\`)
-- Diagnostic Profile: level=\`${session.diagnostic.inferredLevel}\`, tone=\`${session.tone}\`${session.diagnostic.goal ? `, goal="${session.diagnostic.goal}"` : ''}${session.diagnostic.stackFamiliarity ? `, familiarity="${session.diagnostic.stackFamiliarity}"` : ''}
+- Diagnostic Profile: level=\`${session.diagnostic.inferredLevel}\`, tone=\`${session.tone}\`, style=\`${session.diagnostic.explanationStyle ?? 'balanced'}\`${session.diagnostic.goal ? `, goal="${session.diagnostic.goal}"` : ''}${session.diagnostic.stackFamiliarity ? `, familiarity="${session.diagnostic.stackFamiliarity}"` : ''}
 ${learning.lastAssessmentSummary ? `- Latest Knowledge Signal: ${learning.lastAssessmentSummary}` : ''}
 
 ### Topics & Mastery

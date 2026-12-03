@@ -7,6 +7,7 @@ import type {
   CodePeekGitResponse,
   CodePeekLine,
   ConversationTone,
+  ExplanationStyle,
   HandbookExportFormat,
   KnowledgeGraphModuleNode,
   KnowledgeGraphResponse,
@@ -16,6 +17,7 @@ import type {
   TopicMastery,
   UserLevel,
 } from '../../shared/types.js';
+import { disposeAgySessionWorker } from '../agyLanguageModel.js';
 import {
   GuardrailViolationError,
   resolveSafeRepoPath,
@@ -40,7 +42,7 @@ import { gitInspect } from '../tools/gitTools.js';
 
 const providerSchema = z
   .object({
-    provider: z.enum(['copilot', 'google', 'openai', 'anthropic', 'openai-compatible', 'demo']),
+    provider: z.enum(['agy', 'copilot', 'google', 'openai', 'anthropic', 'openai-compatible', 'demo']),
     model: z.string().optional(),
     baseUrl: z.string().optional(),
   })
@@ -58,6 +60,9 @@ const createSessionSchema = z.object({
 
 const patchSessionSchema = z.object({
   inferredLevel: z.enum(['uncalibrated', 'foundational', 'intermediate', 'advanced']).optional(),
+  explanationStyle: z
+    .enum(['balanced', 'visual-first', 'example-driven', 'architecture-first'])
+    .optional(),
   currentStage: z.number().int().min(0).max(4).optional(),
   provider: providerSchema,
   tone: toneSchema,
@@ -215,6 +220,7 @@ sessionsRouter.delete('/:id', (c) => {
   if (!deleted) {
     return c.json({ error: 'Session not found.' }, 404);
   }
+  disposeAgySessionWorker(id);
   return c.json({
     ok: true,
     sessions: listSessionSummaries(),
@@ -639,6 +645,7 @@ sessionsRouter.patch('/:id', async (c) => {
 
     updateSessionCalibration(session, {
       inferredLevel: parsed.data.inferredLevel as UserLevel | undefined,
+      explanationStyle: parsed.data.explanationStyle as ExplanationStyle | undefined,
       currentStage: parsed.data.currentStage as OnboardingStage | undefined,
       provider: parsed.data.provider as ProviderSelection | undefined,
       tone: parsed.data.tone as ConversationTone | undefined,
