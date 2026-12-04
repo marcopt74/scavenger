@@ -5,6 +5,7 @@ import {
   ChatMessageList,
   SCROLL_BOTTOM_THRESHOLD_PX,
   hasUnseenContentBelow,
+  visibleSubject,
 } from '../src/client/components/ChatMessageList.js';
 import type { ChatMessage } from '../src/shared/types.js';
 
@@ -20,6 +21,18 @@ const sampleMessages: ChatMessage[] = [
 ];
 
 describe('ChatMessageList non-scrolling behavior & downward arrow visual cue', () => {
+  it('identifies the subject nearest the viewport midpoint as the reader scrolls', () => {
+    const subjects = [
+      { title: 'Purpose', top: -600, bottom: 250 },
+      { title: 'Architecture', top: 350, bottom: 1200 },
+      { title: 'Flows', top: 1300, bottom: 1800 },
+    ];
+    expect(visibleSubject(subjects, 0, 400)).toBe('Purpose');
+    expect(visibleSubject(subjects, 200, 600)).toBe('Architecture');
+    expect(visibleSubject(subjects, 1200, 1600)).toBe('Flows');
+    expect(visibleSubject([], 0, 400)).toBeNull();
+  });
+
   it('computes whether unseen content exists below the viewport fold', () => {
     // Non-scrollable or zero-dimension container
     expect(
@@ -78,6 +91,7 @@ describe('ChatMessageList non-scrolling behavior & downward arrow visual cue', (
 
     expect(html).toContain('class="chat-scroll-region"');
     expect(html).toContain('class="chat-scroll"');
+    expect(html).toContain('data-subject-title="Big Picture &amp; Purpose"');
     expect(html).not.toContain('scroll-down-cue');
   });
 
@@ -114,6 +128,7 @@ describe('ChatMessageList non-scrolling behavior & downward arrow visual cue', (
     );
 
     expect(streamingHtml).toContain('class="scroll-down-cue is-streaming"');
+    expect(streamingHtml).toContain('data-subject-title="System Architecture"');
     expect(streamingHtml).toContain('class="lucide lucide-arrow-down scroll-down-cue-icon"');
     expect(streamingHtml).toContain('New output below');
     expect(streamingHtml).toContain('aria-label="New output below — scroll down to view"');

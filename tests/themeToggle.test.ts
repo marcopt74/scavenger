@@ -148,7 +148,7 @@ describe('Light & Dark Theme Toggle', () => {
       createElement(StageProgressBar, {
         session: mockSession,
         disabled: false,
-        onSelectPillar: () => {},
+        visibleTopicTitle: 'System Architecture',
         onOpenSettings: () => {},
         onResetSession: () => {},
         theme: 'dark',
@@ -159,6 +159,9 @@ describe('Light & Dark Theme Toggle', () => {
     expect(topbarHtml).toContain('theme-toggle-btn');
     expect(topbarHtml).toContain('aria-label="Switch to light theme"');
     expect(topbarHtml).toContain('aria-label="Conversation tone"');
+    expect(topbarHtml).toContain('aria-label="Visible subject"');
+    expect(topbarHtml).toContain('System Architecture');
+    expect(topbarHtml).not.toContain('stage-rail');
     expect(topbarHtml).toContain('tone-select-value');
     expect(topbarHtml).not.toContain('tone-select-prefix');
     expect(topbarHtml).toMatch(/<option value="expert" [^>]*selected=""/);

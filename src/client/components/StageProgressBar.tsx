@@ -1,16 +1,7 @@
-import {
-  Check,
-  FolderGit2,
-  Lock,
-  Plus,
-  Settings2,
-} from 'lucide-react';
-import { ONBOARDING_STAGES } from '../../shared/types';
+import { FolderGit2, Lock, Plus, Settings2 } from 'lucide-react';
 import type {
   ConversationTone,
-  CorePillarId,
   SessionPublicState,
-  TopicMastery,
 } from '../../shared/types';
 import type { ThemeMode } from '../utils/theme';
 import { ThemeToggleButton } from './ThemeToggleButton';
@@ -19,7 +10,7 @@ import { ToneSelect } from './ToneSelect';
 interface StageProgressBarProps {
   session: SessionPublicState;
   disabled: boolean;
-  onSelectPillar: (pillarId: CorePillarId, title: string) => void;
+  visibleTopicTitle: string;
   onOpenSettings: () => void;
   theme?: ThemeMode;
   onToggleTheme?: () => void;
@@ -27,26 +18,16 @@ interface StageProgressBarProps {
   onResetSession: () => void;
 }
 
-const MASTERY_LABELS: Record<TopicMastery, string> = {
-  unexplored: 'New',
-  introduced: 'Introduced',
-  developing: 'Developing',
-  solid: 'Solid',
-};
-
 export function StageProgressBar({
   session,
   disabled,
-  onSelectPillar,
+  visibleTopicTitle,
   onOpenSettings,
   theme = 'light',
   onToggleTheme,
   onChangeTone,
   onResetSession,
 }: StageProgressBarProps) {
-  const learning = session.learning;
-  const pillarTopics = learning.topics.filter((t) => t.kind === 'pillar');
-
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -62,29 +43,10 @@ export function StageProgressBar({
         </div>
       </div>
 
-      <nav className="stage-rail" aria-label="Repository learning pillars">
-        {ONBOARDING_STAGES.map((stage) => {
-          const topic = pillarTopics.find((t) => t.pillarId === stage.pillarId);
-          const mastery: TopicMastery = topic?.mastery ?? 'unexplored';
-          const isActive = learning.activeTopicId === `pillar:${stage.pillarId}`;
-
-          return (
-            <button
-              key={stage.pillarId}
-              type="button"
-              disabled={disabled}
-              className={`stage-step pillar-btn mastery-${mastery} ${isActive ? 'active' : ''}`}
-              title={`${stage.title} (${MASTERY_LABELS[mastery]}) — click to explore or revisit`}
-              onClick={() => onSelectPillar(stage.pillarId, stage.title)}
-            >
-              <span className={`mastery-indicator mastery-${mastery}`}>
-                {mastery === 'solid' ? <Check size={10} strokeWidth={3} /> : null}
-              </span>
-              <span>{stage.shortLabel}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <div className="topbar-topic" aria-label="Visible subject" title={visibleTopicTitle}>
+        <span className="topbar-topic-label">Subject</span>
+        <span className="topbar-topic-title">{visibleTopicTitle}</span>
+      </div>
 
       <div className="topbar-right">
         {onChangeTone && (
