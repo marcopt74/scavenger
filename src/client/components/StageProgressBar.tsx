@@ -32,19 +32,38 @@ export function StageProgressBar({
     <header className="topbar">
       <div className="topbar-left">
         <div className="brand-mark">
-          <span className="brand-dot" />
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+            className="brand-blueprint-mark"
+          >
+            <rect x="2" y="2" width="20" height="20" rx="5" stroke="currentColor" strokeWidth="1.75" />
+            <path
+              d="M8 16.5V7.5M8 12.5C8 9.75 11.25 9 16 9"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+            />
+            <circle cx="8" cy="16.5" r="1.75" fill="currentColor" />
+            <circle cx="8" cy="7.5" r="1.75" fill="currentColor" />
+            <circle cx="16" cy="9" r="2" fill="var(--success)" />
+          </svg>
           <span>Scavenger</span>
         </div>
 
-        <div className="repo-pill" title={`${session.repoPath} (Read-only enforced)`}>
-          <Lock size={12} className="readonly-icon" />
-          <FolderGit2 size={13} />
+        <span className="topbar-divider" aria-hidden="true">/</span>
+
+        <div className="topbar-repo" title={`${session.repoPath} (Read-only enforced)`}>
+          <Lock size={13} className="readonly-icon" />
+          <FolderGit2 size={14} />
           <span className="repo-pill-name">{session.repoName}</span>
         </div>
       </div>
 
       <div className="topbar-topic" aria-label="Visible subject" title={visibleTopicTitle}>
-        <span className="topbar-topic-label">Subject</span>
         <span className="topbar-topic-title">{visibleTopicTitle}</span>
       </div>
 

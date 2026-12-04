@@ -222,7 +222,7 @@ export function WalkthroughCard({
                     className="walkthrough-ask-btn"
                     onClick={() =>
                       onAskPrompt(
-                        `Walk me deeper through Step ${step.stepNumber} ("${step.title}"${step.filePath ? ` in \`${step.filePath}\`` : ''}) — why is it structured this way and what edge cases exist here?`
+                        `Walk me deeper through Step ${step.stepNumber} ("${step.title}"${step.filePath ? ` in \`${step.filePath}\`` : ''}): why is it structured this way and what edge cases exist here?`
                       )
                     }
                   >

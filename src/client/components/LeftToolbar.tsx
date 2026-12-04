@@ -217,7 +217,7 @@ export function LeftToolbar({
             onClick={onRefreshKnowledge}
             title={
               kb?.stats
-                ? `Repo Knowledge Base: ${kb.stats.indexedFiles} files, ${kb.stats.totalModules} modules, ${kb.stats.totalSymbols} symbols${kb.headCommit ? ` @ ${kb.headCommit.slice(0, 7)}` : ''} — Click to refresh`
+                ? `Repo Knowledge Base: ${kb.stats.indexedFiles} files, ${kb.stats.totalModules} modules, ${kb.stats.totalSymbols} symbols${kb.headCommit ? ` @ ${kb.headCommit.slice(0, 7)}` : ''}. Click to refresh`
                 : 'Refresh Repository Knowledge Base'
             }
           >
@@ -269,7 +269,7 @@ export function LeftToolbar({
             <div className="knowledge-popover left-toolbar-popover">
               <div className="knowledge-popover-header">
                 <div className="level-popover-title" style={{ padding: 0 }}>
-                  Knowledge Map
+                  Knowledge map
                 </div>
                 <span className="knowledge-active-label">
                   Active: <strong>{learning.activeTopicTitle}</strong>
@@ -313,7 +313,7 @@ export function LeftToolbar({
               )}
 
               <div className="knowledge-section">
-                <div className="knowledge-section-label">Core Repository Pillars</div>
+                <div className="knowledge-section-label">Core repository pillars</div>
                 {pillarTopics.map((topic) => (
                   <button
                     key={topic.id}
@@ -335,7 +335,7 @@ export function LeftToolbar({
 
               <div className="knowledge-section">
                 <div className="knowledge-section-label">
-                  Custom Topics ({customTopics.length})
+                  Custom topics ({customTopics.length})
                 </div>
                 {customTopics.length === 0 ? (
                   <p className="knowledge-empty">
@@ -365,7 +365,7 @@ export function LeftToolbar({
               {kbModules.length > 0 && (
                 <div className="knowledge-section">
                   <div className="knowledge-section-label">
-                    Scanned Repo Modules ({kbModules.length})
+                    Scanned modules ({kbModules.length})
                   </div>
                   {onOpenGraphStudio && (
                     <button
@@ -484,7 +484,7 @@ export function LeftToolbar({
 
           {levelOpen && (
             <div className="level-popover left-toolbar-popover">
-              <div className="level-popover-title">Explanation Depth</div>
+              <div className="level-popover-title">Explanation depth</div>
               {LEVEL_OPTIONS.map((opt) => {
                 const isSelected = currentLevel === opt.value;
                 return (
@@ -509,7 +509,7 @@ export function LeftToolbar({
               {onChangeExplanationStyle && (
                 <>
                   <div className="level-popover-divider" />
-                  <div className="level-popover-title">Explanation Style</div>
+                  <div className="level-popover-title">Explanation style</div>
                   {STYLE_OPTIONS.map((opt) => {
                     const isSelected = currentStyle === opt.value;
                     return (
@@ -564,7 +564,7 @@ export function LeftToolbar({
 
             {exportOpen && (
               <div className="level-popover left-toolbar-popover export-handbook-popover">
-                <div className="level-popover-title">Export Onboarding Handbook</div>
+                <div className="level-popover-title">Export onboarding handbook</div>
                 <button
                   type="button"
                   className="level-option"

@@ -184,7 +184,18 @@ export function ChatMessageList({
                 ) : (
                   <article className="assistant-turn" data-subject-title={label}>
                     <div className="assistant-header">
-                      <span className="assistant-avatar">S</span>
+                      <span className="assistant-avatar" aria-hidden="true">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M6 19V5M6 12C6 8.5 10 7.5 17 7.5"
+                            stroke="currentColor"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                          />
+                          <circle cx="6" cy="19" r="2.2" fill="currentColor" />
+                          <circle cx="17" cy="7.5" r="2.4" fill="currentColor" />
+                        </svg>
+                      </span>
                       <span>{label}</span>
                     </div>
 
@@ -242,7 +253,18 @@ export function ChatMessageList({
               <div className="msg-row assistant">
                 <article className="assistant-turn" data-subject-title={activeTopicTitle || 'Analyzing repository…'}>
                   <div className="assistant-header">
-                    <span className="assistant-avatar">S</span>
+                    <span className="assistant-avatar" aria-hidden="true">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                        <path
+                          d="M6 19V5M6 12C6 8.5 10 7.5 17 7.5"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                        />
+                        <circle cx="6" cy="19" r="2.2" fill="currentColor" />
+                        <circle cx="17" cy="7.5" r="2.4" fill="currentColor" />
+                      </svg>
+                    </span>
                     <span>{activeTopicTitle || 'Analyzing repository…'}</span>
                   </div>
 

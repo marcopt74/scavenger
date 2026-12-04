@@ -122,7 +122,7 @@ export function LessonFooter({
           disabled={disabled}
           onClick={() =>
             onSelectStep(
-              `Compare the design of "${topicLabel}" against the naive alternative—what breaks without this structure?`
+              `Compare the design of "${topicLabel}" against the naive alternative: what breaks without this structure?`
             )
           }
         >
@@ -152,7 +152,7 @@ export function LessonFooter({
                       className="checkin-action-btn"
                       disabled={disabled}
                       onClick={() =>
-                        onDraftPrompt(`Re: ${q.focus || 'Quick check'} — `)
+                        onDraftPrompt(`Re: ${q.focus || 'Quick check'}: `)
                       }
                     >
                       <MessageSquarePlus size={12} />
@@ -165,12 +165,12 @@ export function LessonFooter({
                     disabled={disabled}
                     onClick={() =>
                       onSelectStep(
-                        `I'm not sure about this check-in question: "${q.question}" — can you break it down simply with an analogy and a concrete example from the repo?`
+                        `I'm not sure about this check-in question: "${q.question}". Can you break it down simply with an analogy and a concrete example from the repo?`
                       )
                     }
                   >
                     <Lightbulb size={12} />
-                    <span>Not sure — explain</span>
+                    <span>Not sure, explain</span>
                   </button>
                 </div>
               </li>

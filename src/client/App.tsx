@@ -206,7 +206,7 @@ export function App() {
         if (res.refreshed) {
           setSession(res.session);
           setKnowledgeToast(
-            `Detected git update — Knowledge Map auto-refreshed (${res.changedFilesCount} file${res.changedFilesCount === 1 ? '' : 's'} updated).`
+            `Detected git update: Knowledge Map auto-refreshed (${res.changedFilesCount} file${res.changedFilesCount === 1 ? '' : 's'} updated).`
           );
         }
       } catch {

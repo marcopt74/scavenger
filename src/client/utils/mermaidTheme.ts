@@ -6,11 +6,11 @@ import type { ThemeMode } from './theme';
 export type MermaidLook = 'classic' | 'handDrawn';
 
 const SEMANTIC_CLASS_DEFS: Record<string, string> = {
-  entry: 'classDef entry fill:#EFF6FF,stroke:#2563EB,stroke-width:1.75px,color:#1E3A8A',
-  core: 'classDef core fill:#EEF2FF,stroke:#4F46E5,stroke-width:1.75px,color:#312E81',
-  guard: 'classDef guard fill:#F0FDFA,stroke:#0D9488,stroke-width:1.75px,color:#115E59',
-  data: 'classDef data fill:#FFFBEB,stroke:#D97706,stroke-width:1.75px,color:#78350F',
-  external: 'classDef external fill:#F8FAFC,stroke:#64748B,stroke-width:1.5px,color:#334155',
+  entry: 'classDef entry fill:#E9F0FF,stroke:#1D4ED8,stroke-width:1.75px,color:#1E3A8A',
+  core: 'classDef core fill:#EEF2FF,stroke:#4338CA,stroke-width:1.75px,color:#312E81',
+  guard: 'classDef guard fill:#E6F6F4,stroke:#0F766E,stroke-width:1.75px,color:#115E59',
+  data: 'classDef data fill:#FEF5E7,stroke:#B45309,stroke-width:1.75px,color:#78350F',
+  external: 'classDef external fill:#F1F4F8,stroke:#55637A,stroke-width:1.5px,color:#1A2233',
 };
 
 const SEMANTIC_DARK_CLASS_DEFS: Record<string, string> = {
@@ -18,7 +18,7 @@ const SEMANTIC_DARK_CLASS_DEFS: Record<string, string> = {
   core: 'classDef core fill:#312E81,stroke:#818CF8,stroke-width:1.75px,color:#EEF2FF',
   guard: 'classDef guard fill:#134E4A,stroke:#2DD4BF,stroke-width:1.75px,color:#F0FDFA',
   data: 'classDef data fill:#78350F,stroke:#FBBF24,stroke-width:1.75px,color:#FFFBEB',
-  external: 'classDef external fill:#1E293B,stroke:#94A3B8,stroke-width:1.5px,color:#E2E8F0',
+  external: 'classDef external fill:#152032,stroke:#8496B0,stroke-width:1.5px,color:#DCE4F0',
 };
 
 const EDITORIAL_THEME_CSS = `
@@ -31,7 +31,7 @@ const EDITORIAL_THEME_CSS = `
   .cluster-label,
   .messageText,
   .noteText {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
     text-rendering: geometricPrecision !important;
     -webkit-font-smoothing: antialiased !important;
     -moz-osx-font-smoothing: grayscale !important;
@@ -40,9 +40,9 @@ const EDITORIAL_THEME_CSS = `
   }
   .node .label text,
   .nodeLabel {
-    fill: #0F172A !important;
-    color: #0F172A !important;
-    font-weight: 540 !important;
+    fill: #0C1320 !important;
+    color: #0C1320 !important;
+    font-weight: 560 !important;
     letter-spacing: -0.01em !important;
   }
   .node rect,
@@ -55,10 +55,10 @@ const EDITORIAL_THEME_CSS = `
     ry: 10px;
   }
   .cluster rect {
-    rx: 14px !important;
-    ry: 14px !important;
-    fill: rgba(248, 250, 252, 0.86) !important;
-    stroke: #CBD5E1 !important;
+    rx: 12px !important;
+    ry: 12px !important;
+    fill: rgba(241, 244, 248, 0.88) !important;
+    stroke: #C2CCD9 !important;
     stroke-width: 1.35px !important;
     stroke-dasharray: 5 4 !important;
   }
@@ -140,7 +140,7 @@ const EDITORIAL_DARK_THEME_CSS = `
   .cluster-label,
   .messageText,
   .noteText {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
     text-rendering: geometricPrecision !important;
     -webkit-font-smoothing: antialiased !important;
     -moz-osx-font-smoothing: grayscale !important;
@@ -164,10 +164,10 @@ const EDITORIAL_DARK_THEME_CSS = `
     ry: 10px;
   }
   .cluster rect {
-    rx: 14px !important;
-    ry: 14px !important;
-    fill: rgba(22, 29, 39, 0.88) !important;
-    stroke: #36455C !important;
+    rx: 12px !important;
+    ry: 12px !important;
+    fill: rgba(21, 32, 50, 0.88) !important;
+    stroke: #30425D !important;
     stroke-width: 1.35px !important;
     stroke-dasharray: 5 4 !important;
   }
@@ -185,8 +185,8 @@ const EDITORIAL_DARK_THEME_CSS = `
   .edgeLabel rect {
     rx: 6px;
     ry: 6px;
-    fill: #161D27 !important;
-    stroke: #36455C !important;
+    fill: #111927 !important;
+    stroke: #30425D !important;
     stroke-width: 1px !important;
     opacity: 0.96 !important;
   }
@@ -246,7 +246,7 @@ function getMermaidConfig(look: MermaidLook, theme: ThemeMode = 'light'): Mermai
       theme: 'base',
       look,
       handDrawnSeed: 7,
-      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      fontFamily: 'Plus Jakarta Sans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
       flowchart: {
         curve: 'basis',
         padding: 18,
@@ -264,34 +264,34 @@ function getMermaidConfig(look: MermaidLook, theme: ThemeMode = 'light'): Mermai
         useMaxWidth: true,
       },
       themeVariables: {
-        background: '#111722',
-        primaryColor: '#1E293B',
-        primaryTextColor: '#F1F5F9',
+        background: '#0B111B',
+        primaryColor: '#152032',
+        primaryTextColor: '#F2F5FA',
         primaryBorderColor: '#60A5FA',
-        secondaryColor: '#161D27',
-        secondaryTextColor: '#E2E8F0',
-        secondaryBorderColor: '#475569',
+        secondaryColor: '#111927',
+        secondaryTextColor: '#DCE4F0',
+        secondaryBorderColor: '#30425D',
         tertiaryColor: '#134E4A',
         tertiaryTextColor: '#CCFBF1',
         tertiaryBorderColor: '#2DD4BF',
-        lineColor: '#94A3B8',
-        textColor: '#E2E8F0',
-        mainBkg: '#1E293B',
+        lineColor: '#8496B0',
+        textColor: '#DCE4F0',
+        mainBkg: '#152032',
         nodeBorder: '#60A5FA',
-        clusterBkg: '#161D27',
-        clusterBorder: '#36455C',
-        defaultLinkColor: '#94A3B8',
-        titleColor: '#F1F5F9',
-        edgeLabelBackground: '#161D27',
-        actorBkg: '#1E293B',
+        clusterBkg: '#111927',
+        clusterBorder: '#30425D',
+        defaultLinkColor: '#8496B0',
+        titleColor: '#F2F5FA',
+        edgeLabelBackground: '#111927',
+        actorBkg: '#152032',
         actorBorder: '#60A5FA',
         actorTextColor: '#EFF6FF',
-        actorLineColor: '#475569',
-        signalColor: '#94A3B8',
-        signalTextColor: '#E2E8F0',
-        labelBoxBkgColor: '#161D27',
-        labelBoxBorderColor: '#36455C',
-        labelTextColor: '#CBD5E1',
+        actorLineColor: '#30425D',
+        signalColor: '#98A9C2',
+        signalTextColor: '#DCE4F0',
+        labelBoxBkgColor: '#152032',
+        labelBoxBorderColor: '#30425D',
+        labelTextColor: '#CAD5E5',
         activationBkgColor: '#1E3A8A',
         activationBorderColor: '#60A5FA',
         noteBkgColor: '#422006',
@@ -301,7 +301,7 @@ function getMermaidConfig(look: MermaidLook, theme: ThemeMode = 'light'): Mermai
         cScale1: '#312E81',
         cScale2: '#134E4A',
         cScale3: '#78350F',
-        cScale4: '#1E293B',
+        cScale4: '#152032',
         fontSize: '13.5px',
       },
       themeCSS: EDITORIAL_DARK_THEME_CSS,
@@ -333,43 +333,43 @@ function getMermaidConfig(look: MermaidLook, theme: ThemeMode = 'light'): Mermai
     },
     themeVariables: {
       background: '#FFFFFF',
-      primaryColor: '#EFF6FF',
-      primaryTextColor: '#0F172A',
+      primaryColor: '#E9F0FF',
+      primaryTextColor: '#0C1320',
       primaryBorderColor: '#93C5FD',
-      secondaryColor: '#F8FAFC',
-      secondaryTextColor: '#1E293B',
-      secondaryBorderColor: '#CBD5E1',
-      tertiaryColor: '#F0FDFA',
+      secondaryColor: '#F1F4F8',
+      secondaryTextColor: '#1A2233',
+      secondaryBorderColor: '#C2CCD9',
+      tertiaryColor: '#E6F6F4',
       tertiaryTextColor: '#115E59',
-      tertiaryBorderColor: '#99F6E4',
-      lineColor: '#64748B',
-      textColor: '#1E293B',
-      mainBkg: '#EFF6FF',
+      tertiaryBorderColor: '#5EEAD4',
+      lineColor: '#55637A',
+      textColor: '#1A2233',
+      mainBkg: '#E9F0FF',
       nodeBorder: '#93C5FD',
-      clusterBkg: '#F8FAFC',
-      clusterBorder: '#CBD5E1',
-      defaultLinkColor: '#64748B',
-      titleColor: '#0F172A',
+      clusterBkg: '#F1F4F8',
+      clusterBorder: '#C2CCD9',
+      defaultLinkColor: '#55637A',
+      titleColor: '#0C1320',
       edgeLabelBackground: '#FFFFFF',
-      actorBkg: '#EFF6FF',
-      actorBorder: '#3B82F6',
+      actorBkg: '#E9F0FF',
+      actorBorder: '#1D4ED8',
       actorTextColor: '#1E3A8A',
-      actorLineColor: '#CBD5E1',
+      actorLineColor: '#C2CCD9',
       signalColor: '#475569',
-      signalTextColor: '#1E293B',
-      labelBoxBkgColor: '#F8FAFC',
-      labelBoxBorderColor: '#CBD5E1',
-      labelTextColor: '#334155',
+      signalTextColor: '#1A2233',
+      labelBoxBkgColor: '#F1F4F8',
+      labelBoxBorderColor: '#C2CCD9',
+      labelTextColor: '#222B3B',
       activationBkgColor: '#DBEAFE',
-      activationBorderColor: '#2563EB',
-      noteBkgColor: '#FFFBEB',
-      noteBorderColor: '#FCD34D',
+      activationBorderColor: '#1D4ED8',
+      noteBkgColor: '#FEF5E7',
+      noteBorderColor: '#F59E0B',
       noteTextColor: '#78350F',
-      cScale0: '#EFF6FF',
+      cScale0: '#E9F0FF',
       cScale1: '#EEF2FF',
-      cScale2: '#F0FDFA',
-      cScale3: '#FFFBEB',
-      cScale4: '#F8FAFC',
+      cScale2: '#E6F6F4',
+      cScale3: '#FEF5E7',
+      cScale4: '#F1F4F8',
       fontSize: '13.5px',
     },
     themeCSS: EDITORIAL_THEME_CSS,
@@ -638,7 +638,7 @@ export async function downloadSvgAsPng(
     }
 
     ctx.scale(scale, scale);
-    ctx.fillStyle = getDocumentTheme() === 'dark' ? '#111722' : '#FFFFFF';
+    ctx.fillStyle = getDocumentTheme() === 'dark' ? '#0B111B' : '#FFFFFF';
     ctx.fillRect(0, 0, width + pad * 2, height + pad * 2);
     ctx.drawImage(img, pad, pad, width, height);
 
