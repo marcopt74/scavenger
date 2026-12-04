@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { LeftToolbar } from '../src/client/components/LeftToolbar.js';
 import { RepoWelcome } from '../src/client/components/RepoWelcome.js';
 import { StageProgressBar } from '../src/client/components/StageProgressBar.js';
 import { ThemeToggleButton } from '../src/client/components/ThemeToggleButton.js';
@@ -158,9 +159,26 @@ describe('Light & Dark Theme Toggle', () => {
     expect(topbarHtml).toContain('theme-toggle-btn');
     expect(topbarHtml).toContain('aria-label="Switch to light theme"');
     expect(topbarHtml).toContain('aria-label="Conversation tone"');
+    expect(topbarHtml).toContain('tone-select-value');
+    expect(topbarHtml).not.toContain('tone-select-prefix');
     expect(topbarHtml).toMatch(/<option value="expert" [^>]*selected=""/);
     expect(topbarHtml).toContain('Explain like I’m 10');
     expect(topbarHtml).toContain('New to the project');
+    expect(topbarHtml).not.toContain('Graph');
+    expect(topbarHtml).not.toContain('Handbook');
+
+    const toolbarHtml = renderToStaticMarkup(
+      createElement(LeftToolbar, {
+        session: mockSession,
+        disabled: false,
+        onSelectTopic: () => {},
+        onChangeLevel: () => {},
+        onOpenGraphStudio: () => {},
+        onExportHandbook: () => {},
+      })
+    );
+    expect(toolbarHtml).toContain('Graph Studio');
+    expect(toolbarHtml).toContain('Handbook');
   });
 
   it('persists the last-used conversation tone and falls back to newbie', () => {

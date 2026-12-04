@@ -549,10 +549,7 @@ export function App() {
           <StageProgressBar
             session={session}
             disabled={isStreaming}
-            exportingHandbook={exportingHandbook}
             onSelectPillar={handleSelectPillar}
-            onOpenGraphStudio={() => setGraphStudioOpen(true)}
-            onExportHandbook={(format) => void handleExportHandbook(format)}
             onOpenSettings={() => setSettingsOpen(true)}
             theme={theme}
             onToggleTheme={handleToggleTheme}

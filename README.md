@@ -261,7 +261,7 @@ src/
         ├── SessionsProgressModal.tsx # Cross-session repository mastery & session history modal
         ├── ArchitectureGraphModal.tsx # Interactive SVG Architecture & Blast-Radius Graph Studio
         ├── CodePeekDrawer.tsx     # Slide-over read-only code, symbol, dependency & git inspector
-        ├── StageProgressBar.tsx   # Top bar with Repo pill, Core Pillar rail, Tone, Graph, Handbook, Theme & Settings
+        ├── StageProgressBar.tsx   # Top bar with Repo pill, Core Pillar rail, Tone, Theme & Settings
         ├── ToneSelect.tsx         # Top-bar conversation tone select (Kid / Newbie / Expert)
         ├── LeftToolbar.tsx        # Auto-collapsing left rail for KB, Map, Graph Studio, Progress, Depth & Handbook
         ├── ThemeToggleButton.tsx  # 1-click Light / Dark mode toggle button

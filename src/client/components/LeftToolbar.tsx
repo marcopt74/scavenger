@@ -247,6 +247,7 @@ export function LeftToolbar({
             onClick={() => {
               setMapOpen((v) => !v);
               setLevelOpen(false);
+              setExportOpen(false);
             }}
             title="View your Knowledge Map & scanned repository modules"
             aria-expanded={mapOpen}
@@ -463,6 +464,7 @@ export function LeftToolbar({
             onClick={() => {
               setLevelOpen((v) => !v);
               setMapOpen(false);
+              setExportOpen(false);
             }}
             title="Recalibrate explanation depth"
             aria-expanded={levelOpen}

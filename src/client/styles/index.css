@@ -5017,48 +5017,23 @@ pre {
 }
 
 /* ==========================================================================
-   Topbar Action Chips, Clickable Citations & Code/Git Peek Inspector
+   Tone Selector, Clickable Citations & Code/Git Peek Inspector
    ========================================================================== */
-
-.topbar-chip-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  font-size: 12.2px;
-  font-weight: 550;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-.topbar-chip-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.topbar-chip-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
 
 .tone-select {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px 0 11px;
+  gap: 5px;
+  padding: 0 8px 0 9px;
   height: 29px;
+  max-width: 152px;
+  overflow: hidden;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   color: var(--text-secondary);
-  font-size: 12.2px;
+  font-size: 12px;
   font-weight: 550;
   white-space: nowrap;
   cursor: pointer;
@@ -5083,34 +5058,35 @@ pre {
   pointer-events: none;
 }
 
-.tone-select-prefix {
-  color: var(--text-muted);
+.tone-select-value {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 108px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .tone-select-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
   appearance: none;
   -webkit-appearance: none;
   border: none;
   outline: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12.2px;
-  font-weight: 600;
-  padding: 0 2px 0 0;
-  max-width: 160px;
-  text-overflow: ellipsis;
+  font-size: 12px;
   cursor: inherit;
 }
 
 .tone-select-input option {
   background: var(--bg-page);
   color: var(--text-primary);
-}
-
-@media (max-width: 1100px) {
-  .tone-select-prefix {
-    display: none;
-  }
 }
 
 .kb-open-graph-btn {

@@ -18,8 +18,10 @@ export function ToneSelect({ tone, disabled = false, onChange }: ToneSelectProps
       className={`tone-select ${disabled ? 'is-disabled' : ''}`}
       title={`Conversation tone: ${current.label} — ${current.description}`}
     >
-      <MessageCircle size={14} aria-hidden="true" className="tone-select-icon" />
-      <span className="tone-select-prefix">Tone</span>
+      <MessageCircle size={13} aria-hidden="true" className="tone-select-icon" />
+      <span className="tone-select-value" aria-hidden="true">
+        {current.label}
+      </span>
       <select
         className="tone-select-input"
         aria-label="Conversation tone"
@@ -38,7 +40,7 @@ export function ToneSelect({ tone, disabled = false, onChange }: ToneSelectProps
           </option>
         ))}
       </select>
-      <ChevronDown size={13} aria-hidden="true" className="tone-select-chevron" />
+      <ChevronDown size={12} aria-hidden="true" className="tone-select-chevron" />
     </label>
   );
 }
