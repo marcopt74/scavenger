@@ -623,7 +623,7 @@ export function CodePeekDrawer({
 
               {fileData.isBinary ? (
                 <div className="code-peek-state">
-                  Binary file ({fileData.path}) — preview omitted in text inspector.
+                  Binary file ({fileData.path}). Preview omitted in text inspector.
                 </div>
               ) : (
                 <div className="code-peek-lines" role="region" aria-label={`Source code for ${fileData.path}`}>

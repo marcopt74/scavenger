@@ -523,7 +523,7 @@ export function FileExplorerModal({ initialPath, onSelect, onClose }: FileExplor
                       <span>
                         No subfolders here.
                         {data.isCurrentGitRepo
-                          ? ' This directory is a Git repository—click Select Folder to choose it.'
+                          ? ' This directory is a Git repository. Click Select Folder to choose it.'
                           : ' Click Select Folder to use this directory.'}
                       </span>
                     </>
@@ -610,7 +610,7 @@ export function FileExplorerModal({ initialPath, onSelect, onClose }: FileExplor
               <span className="explorer-selection-hint">· Double-click to open</span>
             </div>
             <div className="explorer-selection-path" title={effectivePath}>
-              {effectivePath || '—'}
+              {effectivePath || 'No folder selected'}
             </div>
           </div>
 

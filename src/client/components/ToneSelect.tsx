@@ -16,7 +16,7 @@ export function ToneSelect({ tone, disabled = false, onChange }: ToneSelectProps
   return (
     <label
       className={`tone-select ${disabled ? 'is-disabled' : ''}`}
-      title={`Conversation tone: ${current.label} — ${current.description}`}
+      title={`Conversation tone: ${current.label} (${current.description})`}
     >
       <MessageCircle size={13} aria-hidden="true" className="tone-select-icon" />
       <span className="tone-select-value" aria-hidden="true">

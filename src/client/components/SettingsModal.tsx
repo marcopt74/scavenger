@@ -77,7 +77,7 @@ const PROVIDER_META: Record<
     name: 'Antigravity (agy)',
     subtitle: 'Gemini 4 Neon · Hydrogen · Argon · Carbon',
     keyPlaceholder: 'Managed locally via agy CLI login',
-    keyHint: 'Uses your local Antigravity CLI (agy) login — Scavenger never reads or stores your credentials',
+    keyHint: 'Uses your local Antigravity CLI (agy) login. Scavenger never reads or stores your credentials',
   },
   copilot: {
     name: 'GitHub Copilot',
@@ -703,7 +703,7 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
           <div className="settings-header-copy">
             <h3 id="settings-modal-title">Settings</h3>
             <span className="settings-header-sub">
-              Configure providers, API keys, models, and visuals — no <code>.env</code> editing required
+              Configure providers, API keys, models, and visuals with no <code>.env</code> editing required
             </span>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close settings">
@@ -1244,7 +1244,7 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
                               <div className="copilot-keys-actions">
                                 <div className="field-group" style={{ width: '100%', marginBottom: 4 }}>
                                   <label className="field-label" htmlFor="keys-copilot-domain-input">
-                                    GitHub Domain (optional — for organizational / Enterprise GitHub)
+                                    GitHub Domain (optional, for organizational / Enterprise GitHub)
                                   </label>
                                   <input
                                     id="keys-copilot-domain-input"

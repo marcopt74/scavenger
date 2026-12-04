@@ -201,10 +201,10 @@ export function Composer({
       ];
 
   const idlePlaceholder = !diagnostic.completed
-    ? 'Answer the quick calibration — or tell me any topic you want to learn right away…'
+    ? 'Answer the quick calibration, or ask about any topic you want to learn right away…'
     : hasPendingCheckIn
       ? 'Answer the quick check above, click a next step, or ask to learn any topic…'
-      : 'Ask to learn any topic, module, or file — or pick a suggested step above…';
+      : 'Ask about any topic, module, or file, or pick a suggested step above…';
 
   const progressCue = disabled
     ? deriveComposerProgressCue({

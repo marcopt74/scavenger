@@ -301,7 +301,7 @@ export function DiagramCard({
                       ? `the \`${selectedNode.matchedModule}\` module ("${selectedNode.label}")`
                       : `"${selectedNode.label}"`;
                     onAskPrompt(
-                      `Explain ${targetDesc} from the "${title}" diagram—what problem does it solve and how does it interact with its neighbors?`
+                      `Explain ${targetDesc} from the "${title}" diagram: what problem does it solve and how does it interact with its neighbors?`
                     );
                     setSelectedNode(null);
                   }}
