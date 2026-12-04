@@ -36,6 +36,24 @@ export function hasUnseenContentBelow(
   return distanceFromBottom > thresholdPx;
 }
 
+export function visibleSubject(
+  subjects: { title: string; top: number; bottom: number }[],
+  viewportTop: number,
+  viewportBottom: number
+): string | null {
+  const midpoint = (viewportTop + viewportBottom) / 2;
+  let closest: string | null = null;
+  let closestDistance = Infinity;
+  for (const subject of subjects) {
+    const distance = Math.max(subject.top - midpoint, midpoint - subject.bottom, 0);
+    if (distance < closestDistance) {
+      closest = subject.title;
+      closestDistance = distance;
+    }
+  }
+  return closest;
+}
+
 interface ChatMessageListProps {
   sessionId?: string;
   messages: ChatMessage[];
@@ -51,6 +69,7 @@ interface ChatMessageListProps {
   knownModules?: string[];
   glossary?: RepoGlossaryTerm[];
   initialHasMoreBelow?: boolean;
+  onVisibleTopicChange?: (title: string | null) => void;
 }
 
 export function ChatMessageList({
@@ -68,6 +87,7 @@ export function ChatMessageList({
   knownModules,
   glossary,
   initialHasMoreBelow = false,
+  onVisibleTopicChange,
 }: ChatMessageListProps) {
   const scrollContainerRef = useRef<HTMLElement>(null);
   const streamContentRef = useRef<HTMLDivElement>(null);
@@ -83,7 +103,15 @@ export function ChatMessageList({
         clientHeight: el.clientHeight,
       })
     );
-  }, []);
+    if (onVisibleTopicChange) {
+      const viewport = el.getBoundingClientRect();
+      const subjects = Array.from(el.querySelectorAll<HTMLElement>('[data-subject-title]')).map((subject) => {
+        const bounds = subject.getBoundingClientRect();
+        return { title: subject.dataset.subjectTitle || '', top: bounds.top, bottom: bounds.bottom };
+      });
+      onVisibleTopicChange(visibleSubject(subjects, viewport.top, viewport.bottom));
+    }
+  }, [onVisibleTopicChange]);
 
   useEffect(() => {
     updateScrollCue();
@@ -94,6 +122,8 @@ export function ChatMessageList({
     streamingVisuals.length,
     streamingActivities.length,
     isStreaming,
+    activeTopicTitle,
+    messages,
   ]);
 
   useEffect(() => {
@@ -152,7 +182,7 @@ export function ChatMessageList({
                 {msg.role === 'user' ? (
                   <div className="user-bubble">{msg.content}</div>
                 ) : (
-                  <article className="assistant-turn">
+                  <article className="assistant-turn" data-subject-title={label}>
                     <div className="assistant-header">
                       <span className="assistant-avatar">S</span>
                       <span>{label}</span>
@@ -210,7 +240,7 @@ export function ChatMessageList({
                 : undefined;
             return (
               <div className="msg-row assistant">
-                <article className="assistant-turn">
+                <article className="assistant-turn" data-subject-title={activeTopicTitle || 'Analyzing repository…'}>
                   <div className="assistant-header">
                     <span className="assistant-avatar">S</span>
                     <span>{activeTopicTitle || 'Analyzing repository…'}</span>

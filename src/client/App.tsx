@@ -3,7 +3,6 @@ import type {
   ChatMessage,
   CodePeekTarget,
   ConversationTone,
-  CorePillarId,
   ExplanationStyle,
   HandbookExportFormat,
   HealthInfo,
@@ -85,6 +84,7 @@ export function App() {
     model: 'local-grounded-demo',
   });
   const [session, setSession] = useState<SessionPublicState | null>(null);
+  const [visibleTopic, setVisibleTopic] = useState<{ sessionId: string; title: string | null } | null>(null);
   const [restoringSession, setRestoringSession] = useState<boolean>(() => Boolean(readStoredSessionId()));
   const [sessionsList, setSessionsList] = useState<SessionSummary[]>([]);
   const [repoProgressList, setRepoProgressList] = useState<RepoProgressSummary[]>([]);
@@ -123,6 +123,13 @@ export function App() {
   const handleDraftPrompt = useCallback((draft: string) => {
     setDraftRequest({ id: Date.now(), text: draft });
   }, []);
+
+  const handleVisibleTopicChange = useCallback((title: string | null) => {
+    if (!session) return;
+    setVisibleTopic((prev) =>
+      prev?.sessionId === session.id && prev.title === title ? prev : { sessionId: session.id, title }
+    );
+  }, [session?.id]);
 
   const refreshSessionsCatalog = useCallback(async () => {
     try {
@@ -433,10 +440,6 @@ export function App() {
     }
   }
 
-  function handleSelectPillar(_pillarId: CorePillarId, title: string) {
-    void handleSend(`Let's explore ${title}.`);
-  }
-
   function handleSelectTopic(topic: LearningTopic) {
     if (topic.kind === 'custom') {
       void handleSend(`Let's revisit and deepen "${topic.title}".`);
@@ -549,7 +552,10 @@ export function App() {
           <StageProgressBar
             session={session}
             disabled={isStreaming}
-            onSelectPillar={handleSelectPillar}
+            visibleTopicTitle={
+              (visibleTopic?.sessionId === session.id && visibleTopic.title) ||
+              session.learning.activeTopicTitle || 'Analyzing repository…'
+            }
             onOpenSettings={() => setSettingsOpen(true)}
             theme={theme}
             onToggleTheme={handleToggleTheme}
@@ -598,6 +604,7 @@ export function App() {
               )}
 
               <ChatMessageList
+                key={session.id}
                 sessionId={session.id}
                 messages={session.messages}
                 activeTopicTitle={session.learning.activeTopicTitle}
@@ -611,6 +618,7 @@ export function App() {
                 knownFiles={knownFiles}
                 knownModules={knownModules}
                 glossary={glossary}
+                onVisibleTopicChange={handleVisibleTopicChange}
               />
 
               {chatError && (
