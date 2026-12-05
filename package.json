@@ -15,6 +15,7 @@
     "start": "node dist/server/server/index.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "check:no-fake-eslint": "node scripts/check-no-fake-eslint.mjs",
     "check:single-source": "node scripts/check-single-source.mjs"
   },
   "dependencies": {
