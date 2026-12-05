@@ -32,6 +32,11 @@ import type {
 import { getDefaultProviderSelection } from '../config.js';
 import { loadKnowledgeMap, toKnowledgeBaseStatus } from '../knowledge/knowledgeStore.js';
 import {
+  ensurePrivateDirSync,
+  removePrivateFileSync,
+  writePrivateJsonAtomicSync,
+} from '../persistence/privateStore.js';
+import {
   cloneLearningState,
   createInitialLearningState,
   makePillarTopicId,
@@ -91,12 +96,9 @@ const MASTERY_POINTS: Record<TopicMastery, number> = {
   solid: 100,
 };
 
-const SESSIONS_DIR_GITIGNORE_CONTENT = [
+const SESSIONS_DIR_GITIGNORE_HEADER = [
   '# Scavenger local onboarding session store',
   '# Auto-generated to guarantee session files are NEVER committed or pushed to Git.',
-  '*',
-  '!.gitignore',
-  '',
 ].join('\n');
 
 const sessions = new Map<string, InternalSession>();
@@ -118,28 +120,7 @@ export function getSessionsDirPath(): string {
 }
 
 export function ensureSessionsDirSync(): string {
-  const dir = getSessionsDirPath();
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-
-  try {
-    fs.chmodSync(dir, 0o700);
-  } catch {
-    // Ignore on platforms without POSIX chmod
-  }
-
-  const gitignorePath = path.join(dir, '.gitignore');
-  try {
-    if (!fs.existsSync(gitignorePath)) {
-      fs.writeFileSync(gitignorePath, SESSIONS_DIR_GITIGNORE_CONTENT, {
-        encoding: 'utf8',
-        mode: 0o600,
-      });
-    }
-  } catch {
-    // Best-effort safeguard
-  }
-
-  return dir;
+  return ensurePrivateDirSync(getSessionsDirPath(), SESSIONS_DIR_GITIGNORE_HEADER);
 }
 
 function getSessionFilePath(sessionId: string): string {
@@ -230,9 +211,7 @@ function hydrateSessionsFromDisk(): void {
 }
 
 export function saveSession(session: InternalSession): string {
-  const dir = ensureSessionsDirSync();
   const filePath = getSessionFilePath(session.id);
-  const tmpPath = path.join(dir, `.sess.${crypto.randomBytes(6).toString('hex')}.tmp`);
 
   const payload: SerializedSession = {
     version: 1,
@@ -254,22 +233,10 @@ export function saveSession(session: InternalSession): string {
     updatedAt: session.updatedAt,
   };
 
-  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
-  fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
-
-  try {
-    fs.chmodSync(tmpPath, 0o600);
-  } catch {
-    // Ignore on non-POSIX
-  }
-
-  fs.renameSync(tmpPath, filePath);
-
-  try {
-    fs.chmodSync(filePath, 0o600);
-  } catch {
-    // Ignore on non-POSIX
-  }
+  writePrivateJsonAtomicSync(filePath, payload, {
+    tmpPrefix: 'sess',
+    gitignoreHeader: SESSIONS_DIR_GITIGNORE_HEADER,
+  });
 
   sessions.set(session.id, session);
   return filePath;
@@ -552,16 +519,8 @@ export function getSession(id: string): InternalSession | undefined {
 export function deleteSession(id: string): boolean {
   hydrateSessionsFromDisk();
   const existed = sessions.delete(id);
-  const filePath = getSessionFilePath(id);
-  try {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      return true;
-    }
-  } catch {
-    // Ignore
-  }
-  return existed;
+  const removed = removePrivateFileSync(getSessionFilePath(id));
+  return removed || existed;
 }
 
 export function updateSessionKnowledge(

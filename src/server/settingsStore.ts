@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +15,7 @@ import {
 import { getAgyReadinessSync, resetAgyCaches } from './agyAuth.js';
 import { disposeAllAgyWorkers } from './agyLanguageModel.js';
 import { discoverLocalCopilotToken, resetCopilotCaches } from './copilotAuth.js';
+import { writePrivateJsonAtomicSync } from './persistence/privateStore.js';
 
 export const DEFAULT_MODELS: Record<ProviderId, string> = {
   agy: 'gemini-4-neon-high',
@@ -105,27 +105,7 @@ function readStoredSettings(): StoredSettingsFile {
 
 function writeStoredSettings(next: StoredSettingsFile): void {
   const filePath = getSettingsFilePath();
-  const dir = path.dirname(filePath);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-
-  const tmpPath = path.join(dir, `.config.${crypto.randomBytes(6).toString('hex')}.tmp`);
-  const serialized = `${JSON.stringify(next, null, 2)}\n`;
-  fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
-
-  try {
-    fs.chmodSync(tmpPath, 0o600);
-  } catch {
-    // Ignore on platforms that do not support POSIX chmod
-  }
-
-  fs.renameSync(tmpPath, filePath);
-
-  try {
-    fs.chmodSync(filePath, 0o600);
-  } catch {
-    // Ignore on platforms that do not support POSIX chmod
-  }
-
+  writePrivateJsonAtomicSync(filePath, next, { tmpPrefix: 'config' });
   cachedPath = filePath;
   cachedData = next;
 }
