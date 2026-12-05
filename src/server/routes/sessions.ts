@@ -38,21 +38,12 @@ import {
 } from '../session/sessionStore.js';
 import { readFileSlice } from '../tools/fsTools.js';
 import { gitInspect } from '../tools/gitTools.js';
+import { providerSelectionSchema, toneSchema } from './schemas.js';
 import { streamSerializedSSE } from './sse.js';
-
-const providerSchema = z
-  .object({
-    provider: z.enum(['agy', 'copilot', 'google', 'openai', 'anthropic', 'openai-compatible', 'demo']),
-    model: z.string().optional(),
-    baseUrl: z.string().optional(),
-  })
-  .optional();
-
-const toneSchema = z.enum(['kid', 'newbie', 'expert']).optional();
 
 const createSessionSchema = z.object({
   repoPath: z.string().min(1, 'Repository path is required.'),
-  provider: providerSchema,
+  provider: providerSelectionSchema,
   forceFullScan: z.boolean().optional(),
   startFresh: z.boolean().optional(),
   tone: toneSchema,
@@ -64,7 +55,7 @@ const patchSessionSchema = z.object({
     .enum(['balanced', 'visual-first', 'example-driven', 'architecture-first'])
     .optional(),
   currentStage: z.number().int().min(0).max(4).optional(),
-  provider: providerSchema,
+  provider: providerSelectionSchema,
   tone: toneSchema,
 });
 

@@ -68,9 +68,9 @@ export const STAGE_TO_PILLAR: Record<OnboardingStage, CorePillarId> = {
 
 export type UserLevel = 'uncalibrated' | 'foundational' | 'intermediate' | 'advanced';
 
-export type ConversationTone = 'kid' | 'newbie' | 'expert';
+export const CONVERSATION_TONES = ['kid', 'newbie', 'expert'] as const;
 
-export const CONVERSATION_TONES: readonly ConversationTone[] = ['kid', 'newbie', 'expert'] as const;
+export type ConversationTone = (typeof CONVERSATION_TONES)[number];
 
 export const DEFAULT_TONE: ConversationTone = 'newbie';
 
@@ -115,14 +115,24 @@ export type ExplanationStyle =
   | 'example-driven'
   | 'architecture-first';
 
-export type ProviderId =
-  | 'agy'
-  | 'copilot'
-  | 'google'
-  | 'openai'
-  | 'anthropic'
-  | 'openai-compatible'
-  | 'demo';
+export const REAL_PROVIDER_IDS = [
+  'agy',
+  'copilot',
+  'google',
+  'openai',
+  'anthropic',
+  'openai-compatible',
+] as const;
+
+export type RealProviderId = (typeof REAL_PROVIDER_IDS)[number];
+
+export const PROVIDER_IDS = [...REAL_PROVIDER_IDS, 'demo'] as const;
+
+export type ProviderId = (typeof PROVIDER_IDS)[number];
+
+export function isProviderId(value: unknown): value is ProviderId {
+  return typeof value === 'string' && (PROVIDER_IDS as readonly string[]).includes(value);
+}
 
 export interface ProviderSelection {
   provider: ProviderId;

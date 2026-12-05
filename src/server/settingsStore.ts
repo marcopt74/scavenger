@@ -2,13 +2,16 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type {
-  ProviderId,
-  ProviderPublicConfig,
-  ProviderSelection,
-  PublicSettings,
-  SecretSource,
-  UpdateSettingsPayload,
+import {
+  isProviderId,
+  REAL_PROVIDER_IDS,
+  type ProviderId,
+  type ProviderPublicConfig,
+  type ProviderSelection,
+  type PublicSettings,
+  type RealProviderId,
+  type SecretSource,
+  type UpdateSettingsPayload,
 } from '../shared/types.js';
 import { getAgyReadinessSync, resetAgyCaches } from './agyAuth.js';
 import { disposeAllAgyWorkers } from './agyLanguageModel.js';
@@ -44,15 +47,18 @@ interface StoredSettingsFile {
   };
 }
 
-const VALID_PROVIDERS: readonly ProviderId[] = [
-  'agy',
-  'copilot',
-  'google',
-  'openai',
-  'anthropic',
-  'openai-compatible',
-  'demo',
-];
+const PROVIDER_AUTO_DETECT_PRIORITY: Record<RealProviderId, number> = {
+  copilot: 0,
+  google: 1,
+  openai: 2,
+  anthropic: 3,
+  'openai-compatible': 4,
+  agy: 5,
+};
+
+const AUTO_DETECT_PROVIDERS: readonly RealProviderId[] = [...REAL_PROVIDER_IDS].sort(
+  (a, b) => PROVIDER_AUTO_DETECT_PRIORITY[a] - PROVIDER_AUTO_DETECT_PRIORITY[b]
+);
 
 let cachedPath: string | null = null;
 let cachedData: StoredSettingsFile | null = null;
@@ -273,7 +279,7 @@ export function getEffectiveDefaultProviderSelection(): ProviderSelection {
     return undefined;
   };
 
-  if (stored.activeProvider && VALID_PROVIDERS.includes(stored.activeProvider)) {
+  if (isProviderId(stored.activeProvider)) {
     const active = stored.activeProvider;
     if (active === 'demo' || configured[active]) {
       return {
@@ -284,8 +290,8 @@ export function getEffectiveDefaultProviderSelection(): ProviderSelection {
     }
   }
 
-  const envProvider = (process.env.LLM_PROVIDER || '').trim().toLowerCase() as ProviderId;
-  if (VALID_PROVIDERS.includes(envProvider)) {
+  const envProvider = (process.env.LLM_PROVIDER || '').trim().toLowerCase();
+  if (isProviderId(envProvider)) {
     if (envProvider === 'demo' || configured[envProvider]) {
       return {
         provider: envProvider,
@@ -295,7 +301,7 @@ export function getEffectiveDefaultProviderSelection(): ProviderSelection {
     }
   }
 
-  for (const candidate of ['copilot', 'google', 'openai', 'anthropic', 'openai-compatible', 'agy'] as const) {
+  for (const candidate of AUTO_DETECT_PROVIDERS) {
     if (configured[candidate]) {
       return {
         provider: candidate,
@@ -419,13 +425,12 @@ export function updateStoredSettings(patch: UpdateSettingsPayload): StoredSettin
     visuals: { ...(current.visuals ?? {}) },
   };
 
-  if (patch.activeProvider && VALID_PROVIDERS.includes(patch.activeProvider)) {
+  if (isProviderId(patch.activeProvider)) {
     next.activeProvider = patch.activeProvider;
   }
 
   if (patch.providers) {
-    const providerIds = ['agy', 'copilot', 'google', 'openai', 'anthropic', 'openai-compatible'] as const;
-    for (const id of providerIds) {
+    for (const id of REAL_PROVIDER_IDS) {
       const update = patch.providers[id];
       if (!update) continue;
 

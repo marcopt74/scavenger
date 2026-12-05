@@ -17,7 +17,11 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PROVIDER_MODEL_PRESETS } from '../../shared/types';
+import {
+  PROVIDER_IDS,
+  PROVIDER_MODEL_PRESETS,
+  REAL_PROVIDER_IDS,
+} from '../../shared/types';
 import type {
   AgyLoginResponse,
   CopilotDeviceFlowStartResponse,
@@ -26,6 +30,7 @@ import type {
   ProviderModelPreset,
   ProviderSelection,
   PublicSettings,
+  RealProviderId,
   TestConnectionResult,
   UpdateSettingsPayload,
 } from '../../shared/types';
@@ -48,26 +53,6 @@ interface SettingsModalProps {
 }
 
 type SettingsTab = 'models' | 'keys' | 'visuals';
-type RealProviderId = Exclude<ProviderId, 'demo'>;
-
-const REAL_PROVIDERS: readonly RealProviderId[] = [
-  'agy',
-  'copilot',
-  'google',
-  'openai',
-  'anthropic',
-  'openai-compatible',
-];
-
-const ALL_PROVIDERS: readonly ProviderId[] = [
-  'agy',
-  'copilot',
-  'google',
-  'openai',
-  'anthropic',
-  'openai-compatible',
-  'demo',
-];
 
 const PROVIDER_META: Record<
   ProviderId,
@@ -331,7 +316,6 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
       cancelled = true;
     };
     // Load once on open so prop refreshes never wipe in-progress edits
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -398,7 +382,6 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deviceFlow]);
 
   async function handleStartDeviceFlow() {
@@ -756,7 +739,7 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
                 <div className="field-group">
                   <label className="field-label">Active LLM Provider</label>
                   <div className="provider-grid">
-                    {ALL_PROVIDERS.map((id) => {
+                    {PROVIDER_IDS.map((id) => {
                       const ready = isProviderEffectivelyReady(id);
                       const selected = activeProvider === id;
                       return (
@@ -1190,7 +1173,7 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
                 </p>
 
                 <div className="secret-list">
-                  {REAL_PROVIDERS.map((id) => {
+                  {REAL_PROVIDER_IDS.map((id) => {
                     const cfg = settings?.providers[id];
                     const canRemove = cfg?.keySource === 'settings';
                     const isClearing = clearKeys[id];

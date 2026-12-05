@@ -100,7 +100,6 @@ export function FileExplorerModal({ initialPath, onSelect, onClose }: FileExplor
     return () => {
       abortRef.current?.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Keep deepest breadcrumb visible after navigation
