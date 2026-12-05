@@ -331,7 +331,6 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
       cancelled = true;
     };
     // Load once on open so prop refreshes never wipe in-progress edits
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -398,7 +397,6 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deviceFlow]);
 
   async function handleStartDeviceFlow() {
