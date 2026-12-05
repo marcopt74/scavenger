@@ -19,7 +19,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { ONBOARDING_STAGES } from '../../shared/types';
+import { ONBOARDING_STAGES, REAL_PROVIDER_IDS } from '../../shared/types';
 import type {
   HealthInfo,
   ProviderSelection,
@@ -121,13 +121,7 @@ export function RepoWelcome({
   }
 
   const hasConfiguredExternalProvider = Boolean(
-    health &&
-      (health.configuredProviders.agy ||
-        health.configuredProviders.copilot ||
-        health.configuredProviders.google ||
-        health.configuredProviders.openai ||
-        health.configuredProviders.anthropic ||
-        health.configuredProviders['openai-compatible'])
+    health && REAL_PROVIDER_IDS.some((id) => health.configuredProviders[id])
   );
 
   const providerSummary =
