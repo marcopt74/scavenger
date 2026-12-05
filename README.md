@@ -100,7 +100,9 @@ cp .env.example .env
 
 | Variable | Description | Default |
 | --- | --- | --- |
+| `HOST` | Backend server bind host | `127.0.0.1` |
 | `PORT` | Backend server port | `3001` |
+| `INFRA_PUBLIC_ORIGIN` | Optional public origin allowed by CORS behind a gateway/proxy | — |
 | `LLM_PROVIDER` | `agy` \| `copilot` \| `google` \| `openai` \| `anthropic` \| `openai-compatible` \| `demo` | Auto-detected or `demo` |
 | `LLM_MODEL` | Optional default model override | Provider default |
 | `SCAVENGER_AGY_BIN` | Optional path override to the local `agy` CLI binary | Auto-detected on `PATH` / `~/.local/bin/agy` |
@@ -112,6 +114,7 @@ cp .env.example .env
 | `OPENAI_COMPATIBLE_BASE_URL` | Base URL for Ollama / LM Studio / OpenRouter / vLLM | `http://localhost:11434/v1` |
 | `OPENAI_COMPATIBLE_API_KEY` | Optional API key for OpenAI-compatible servers | — |
 | `IMAGE_GEN_ENABLED` | Enable concept illustrations (`true` \| `false`) | `true` |
+| `VISUAL_USE_ACTIVE_MODEL` | Use active LLM provider for multimodal / bespoke SVG concept visuals (`true` \| `false`) | `true` |
 | `GEMINI_IMAGE_MODEL` | Gemini Imagen model ID | `imagen-3.0-generate-002` |
 | `OPENAI_IMAGE_MODEL` | OpenAI Images model ID | `gpt-image-1` |
 | `SCAVENGER_CONFIG_PATH` | Override path for local persistent settings file | `~/.scavenger/config.json` |
