@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import type {
   CodePeekFileResponse,
@@ -39,6 +38,7 @@ import {
 } from '../session/sessionStore.js';
 import { readFileSlice } from '../tools/fsTools.js';
 import { gitInspect } from '../tools/gitTools.js';
+import { streamSerializedSSE } from './sse.js';
 
 const providerSchema = z
   .object({
@@ -138,21 +138,7 @@ sessionsRouter.post('/stream-init', async (c) => {
     return c.json({ error: message }, 400);
   }
 
-  return streamSSE(c, async (stream) => {
-    let writeQueue: Promise<void> = Promise.resolve();
-    const emit = (event: ScanSSEEvent) => {
-      writeQueue = writeQueue
-        .then(() =>
-          stream.writeSSE({
-            event: event.type,
-            data: JSON.stringify(event),
-          })
-        )
-        .catch(() => {
-          // Client disconnected
-        });
-    };
-
+  return streamSerializedSSE<ScanSSEEvent>(c, async ({ emit }) => {
     try {
       const provider = parsed.data.provider as ProviderSelection | undefined;
       const scanned = await scanOrRefreshRepoKnowledge(parsed.data.repoPath, {
@@ -189,8 +175,6 @@ sessionsRouter.post('/stream-init', async (c) => {
         type: 'scan-error',
         error: message,
       });
-    } finally {
-      await writeQueue;
     }
   });
 });
