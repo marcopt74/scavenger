@@ -308,10 +308,17 @@ describe('3 Flagship Onboarding Enhancements (Code Peek, Architecture Graph Stud
       expect(peekShow.output).toContain('commit ');
 
       // 4. Knowledge Graph endpoint
+      const expectedRepoName = path.basename(await fs.realpath(process.cwd()));
+      const expectedSlug =
+        expectedRepoName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'repository';
+
       const graphRes = await app.request(`/api/sessions/${session.id}/knowledge/graph`);
       expect(graphRes.status).toBe(200);
       const graphData = (await graphRes.json()) as KnowledgeGraphResponse;
-      expect(graphData.repoName).toBe('scavenger');
+      expect(graphData.repoName).toBe(expectedRepoName);
       expect(graphData.modules.length).toBeGreaterThan(0);
       expect(graphData.dependencyEdges.length).toBeGreaterThan(0);
       // Since we peeked pathGuard.ts above, its module should have observedFileCount >= 1
@@ -327,7 +334,7 @@ describe('3 Flagship Onboarding Enhancements (Code Peek, Architecture Graph Stud
       expect(htmlExportRes.status).toBe(200);
       const htmlExport = (await htmlExportRes.json()) as HandbookExportResponse;
       expect(htmlExport.format).toBe('html');
-      expect(htmlExport.filename).toBe('scavenger-onboarding-handbook.html');
+      expect(htmlExport.filename).toBe(`${expectedSlug}-onboarding-handbook.html`);
       expect(htmlExport.mimeType).toContain('text/html');
       expect(htmlExport.content).toContain('<!DOCTYPE html>');
       expect(htmlExport.content).toContain('Architecture Module Directory');
@@ -338,10 +345,51 @@ describe('3 Flagship Onboarding Enhancements (Code Peek, Architecture Graph Stud
       expect(mdExportRes.status).toBe(200);
       const mdExport = (await mdExportRes.json()) as HandbookExportResponse;
       expect(mdExport.format).toBe('md');
-      expect(mdExport.filename).toBe('scavenger-onboarding-handbook.md');
+      expect(mdExport.filename).toBe(`${expectedSlug}-onboarding-handbook.md`);
       expect(mdExport.mimeType).toContain('text/markdown');
-      expect(mdExport.content).toContain('# scavenger — Onboarding Handbook');
+      expect(mdExport.content).toContain(`# ${expectedRepoName} — Onboarding Handbook`);
       expect(mdExport.content).toContain('## Architecture Module Directory');
+    });
+
+    it('derives graph repoName and handbook filenames from the inspected directory name, not a hardcoded repo name', async () => {
+      const parentDir = await fs.mkdtemp(path.join(os.tmpdir(), 'scavenger-portable-'));
+      const customRepoDir = path.join(parentDir, 'custom-checkout-repo');
+      try {
+        await fs.mkdir(path.join(customRepoDir, 'src'), { recursive: true });
+        await fs.writeFile(
+          path.join(customRepoDir, 'package.json'),
+          JSON.stringify({ name: 'custom-checkout-repo' })
+        );
+        await fs.writeFile(
+          path.join(customRepoDir, 'src', 'index.ts'),
+          'export const ready = true;\n'
+        );
+
+        const app = createApp();
+        const createRes = await app.request('/api/sessions', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            repoPath: customRepoDir,
+            provider: { provider: 'demo', model: 'local-grounded-demo' },
+          }),
+        });
+        expect(createRes.status).toBe(201);
+        const { session } = (await createRes.json()) as { session: SessionPublicState };
+
+        const graphRes = await app.request(`/api/sessions/${session.id}/knowledge/graph`);
+        expect(graphRes.status).toBe(200);
+        const graphData = (await graphRes.json()) as KnowledgeGraphResponse;
+        expect(graphData.repoName).toBe('custom-checkout-repo');
+
+        const mdExportRes = await app.request(`/api/sessions/${session.id}/export?format=md`);
+        expect(mdExportRes.status).toBe(200);
+        const mdExport = (await mdExportRes.json()) as HandbookExportResponse;
+        expect(mdExport.filename).toBe('custom-checkout-repo-onboarding-handbook.md');
+        expect(mdExport.content).toContain('# custom-checkout-repo — Onboarding Handbook');
+      } finally {
+        await fs.rm(parentDir, { recursive: true, force: true });
+      }
     });
   });
 });
