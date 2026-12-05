@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type {
   CopilotDeviceFlowPollResponse,
   ProviderId,
+  RealProviderId,
   TestConnectionResult,
 } from '../../shared/types.js';
 import { fetchAgyModels, startAgyLogin } from '../agyAuth.js';
@@ -23,16 +24,7 @@ import {
   updateStoredSettings,
 } from '../settingsStore.js';
 import { checkD2Available } from '../tools/visualTools.js';
-
-const providerIdEnum = z.enum([
-  'agy',
-  'copilot',
-  'google',
-  'openai',
-  'anthropic',
-  'openai-compatible',
-  'demo',
-]);
+import { providerIdSchema } from './schemas.js';
 
 const httpUrlSchema = z
   .string()
@@ -87,18 +79,21 @@ const copilotProviderUpdateSchema = z.object({
   clearApiKey: z.boolean().optional(),
 });
 
+const providerSchemasByProvider: Record<
+  RealProviderId,
+  z.ZodOptional<typeof providerUpdateSchema | typeof copilotProviderUpdateSchema>
+> = {
+  agy: providerUpdateSchema.optional(),
+  copilot: copilotProviderUpdateSchema.optional(),
+  google: providerUpdateSchema.optional(),
+  openai: providerUpdateSchema.optional(),
+  anthropic: providerUpdateSchema.optional(),
+  'openai-compatible': providerUpdateSchema.optional(),
+};
+
 const updateSettingsSchema = z.object({
-  activeProvider: providerIdEnum.optional(),
-  providers: z
-    .object({
-      agy: providerUpdateSchema.optional(),
-      copilot: copilotProviderUpdateSchema.optional(),
-      google: providerUpdateSchema.optional(),
-      openai: providerUpdateSchema.optional(),
-      anthropic: providerUpdateSchema.optional(),
-      'openai-compatible': providerUpdateSchema.optional(),
-    })
-    .optional(),
+  activeProvider: providerIdSchema.optional(),
+  providers: z.object(providerSchemasByProvider).optional(),
   visuals: z
     .object({
       imageGenEnabled: z.boolean().optional(),
@@ -121,7 +116,7 @@ const devicePollSchema = z.object({
 });
 
 const testConnectionSchema = z.object({
-  provider: providerIdEnum,
+  provider: providerIdSchema,
   model: z.string().max(160).optional(),
   baseUrl: z.string().trim().max(240).optional(),
   apiKey: z.string().max(512).optional(),

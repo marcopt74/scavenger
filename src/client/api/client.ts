@@ -26,6 +26,7 @@ import type {
   UpdateSettingsPayload,
   UserLevel,
 } from '../../shared/types';
+import { consumeSSEStream } from './sse';
 
 export async function fetchHealth(): Promise<HealthInfo> {
   const res = await fetch('/api/health');
@@ -283,52 +284,17 @@ export async function streamSessionInit(
     throw new Error(errText);
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
   let completedSession: SessionPublicState | null = null;
   let streamError: string | null = null;
 
-  const dispatchFrame = (rawFrame: string) => {
-    const dataLines = rawFrame
-      .split('\n')
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trim());
-
-    if (dataLines.length === 0) return;
-    const payload = dataLines.join('\n');
-    try {
-      const parsed = JSON.parse(payload) as ScanSSEEvent;
-      onEvent(parsed);
-      if (parsed.type === 'scan-complete') {
-        completedSession = parsed.session;
-      } else if (parsed.type === 'scan-error') {
-        streamError = parsed.error;
-      }
-    } catch {
-      // Ignore malformed frame
+  await consumeSSEStream<ScanSSEEvent>(res.body, (parsed) => {
+    onEvent(parsed);
+    if (parsed.type === 'scan-complete') {
+      completedSession = parsed.session;
+    } else if (parsed.type === 'scan-error') {
+      streamError = parsed.error;
     }
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-
-    const frames = buffer.split('\n\n');
-    buffer = frames.pop() ?? '';
-
-    for (const frame of frames) {
-      dispatchFrame(frame);
-    }
-  }
-
-  buffer += decoder.decode().replace(/\r\n/g, '\n');
-  if (buffer.trim()) {
-    for (const frame of buffer.split('\n\n')) {
-      dispatchFrame(frame);
-    }
-  }
+  });
 
   if (streamError) {
     throw new Error(streamError);
@@ -538,43 +504,5 @@ export async function streamChatTurn(
     throw new Error(errText);
   }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  const dispatchFrame = (rawFrame: string) => {
-    const dataLines = rawFrame
-      .split('\n')
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trim());
-
-    if (dataLines.length === 0) return;
-    const payload = dataLines.join('\n');
-    try {
-      const parsed = JSON.parse(payload) as SSEEvent;
-      onEvent(parsed);
-    } catch {
-      // Ignore malformed partial frame
-    }
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-
-    const frames = buffer.split('\n\n');
-    buffer = frames.pop() ?? '';
-
-    for (const frame of frames) {
-      dispatchFrame(frame);
-    }
-  }
-
-  buffer += decoder.decode().replace(/\r\n/g, '\n');
-  if (buffer.trim()) {
-    for (const frame of buffer.split('\n\n')) {
-      dispatchFrame(frame);
-    }
-  }
+  await consumeSSEStream<SSEEvent>(res.body, onEvent);
 }
