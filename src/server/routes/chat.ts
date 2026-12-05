@@ -4,16 +4,11 @@ import { z } from 'zod';
 import type { ProviderSelection, SSEEvent } from '../../shared/types.js';
 import { runOnboardingTurn } from '../agent/orchestrator.js';
 import { getSession } from '../session/sessionStore.js';
+import { providerSelectionSchema } from './schemas.js';
 
 const chatBodySchema = z.object({
   message: z.string().min(1, 'Message cannot be empty.').max(8000),
-  provider: z
-    .object({
-      provider: z.enum(['agy', 'copilot', 'google', 'openai', 'anthropic', 'openai-compatible', 'demo']),
-      model: z.string().optional(),
-      baseUrl: z.string().optional(),
-    })
-    .optional(),
+  provider: providerSelectionSchema,
 });
 
 export const chatRouter = new Hono();

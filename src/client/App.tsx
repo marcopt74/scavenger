@@ -177,8 +177,6 @@ export function App() {
           setRestoringSession(false);
         });
     }
-    // Run once on initial mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
