@@ -7,15 +7,13 @@ import type {
   KnowledgeRefreshTrigger,
   RepoKnowledgeMap,
 } from '../../shared/types.js';
+import { ensurePrivateDirSync, writePrivateJsonAtomicSync } from '../persistence/privateStore.js';
 
 const memoryCache = new Map<string, RepoKnowledgeMap>();
 
-const KNOWLEDGE_DIR_GITIGNORE_CONTENT = [
+const KNOWLEDGE_DIR_GITIGNORE_HEADER = [
   '# Scavenger local repository knowledge cache',
   '# Auto-generated to guarantee knowledge files are NEVER committed or pushed to Git.',
-  '*',
-  '!.gitignore',
-  '',
 ].join('\n');
 
 /**
@@ -35,28 +33,7 @@ export function getKnowledgeDirPath(): string {
  * a self-contained `.gitignore` (`*`) so knowledge folders can NEVER be committed or pushed.
  */
 export function ensureKnowledgeDirSync(): string {
-  const dir = getKnowledgeDirPath();
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-
-  try {
-    fs.chmodSync(dir, 0o700);
-  } catch {
-    // Ignore on platforms without POSIX chmod
-  }
-
-  const gitignorePath = path.join(dir, '.gitignore');
-  try {
-    if (!fs.existsSync(gitignorePath)) {
-      fs.writeFileSync(gitignorePath, KNOWLEDGE_DIR_GITIGNORE_CONTENT, {
-        encoding: 'utf8',
-        mode: 0o600,
-      });
-    }
-  } catch {
-    // Best-effort safeguard
-  }
-
-  return dir;
+  return ensurePrivateDirSync(getKnowledgeDirPath(), KNOWLEDGE_DIR_GITIGNORE_HEADER);
 }
 
 /**
@@ -105,27 +82,11 @@ export function loadKnowledgeMap(canonicalRepoPath: string): RepoKnowledgeMap | 
 
 export function saveKnowledgeMap(map: RepoKnowledgeMap): string {
   const normalized = path.resolve(map.repoPath);
-  const dir = ensureKnowledgeDirSync();
   const filePath = getKnowledgeFilePath(normalized);
-  const tmpPath = path.join(dir, `.km.${crypto.randomBytes(6).toString('hex')}.tmp`);
-
-  const serialized = `${JSON.stringify(map, null, 2)}\n`;
-  fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
-
-  try {
-    fs.chmodSync(tmpPath, 0o600);
-  } catch {
-    // Ignore on non-POSIX
-  }
-
-  fs.renameSync(tmpPath, filePath);
-
-  try {
-    fs.chmodSync(filePath, 0o600);
-  } catch {
-    // Ignore on non-POSIX
-  }
-
+  writePrivateJsonAtomicSync(filePath, map, {
+    tmpPrefix: 'km',
+    gitignoreHeader: KNOWLEDGE_DIR_GITIGNORE_HEADER,
+  });
   memoryCache.set(normalized, map);
   return filePath;
 }

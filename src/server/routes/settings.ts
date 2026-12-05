@@ -3,23 +3,18 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type {
   CopilotDeviceFlowPollResponse,
-  HealthInfo,
   ProviderId,
   TestConnectionResult,
 } from '../../shared/types.js';
 import { fetchAgyModels, startAgyLogin } from '../agyAuth.js';
-import {
-  DEFAULT_MODELS,
-  getConfiguredProviders,
-  getDefaultProviderSelection,
-  resolveLanguageModel,
-} from '../config.js';
+import { DEFAULT_MODELS, resolveLanguageModel } from '../config.js';
 import {
   fetchCopilotModels,
   normalizeGitHubDomain,
   pollCopilotDeviceFlow,
   startCopilotDeviceFlow,
 } from '../copilotAuth.js';
+import { buildHealthSnapshot } from '../health.js';
 import {
   getEffectiveApiKey,
   getEffectiveCopilotDomain,
@@ -27,7 +22,7 @@ import {
   getPublicSettings,
   updateStoredSettings,
 } from '../settingsStore.js';
-import { checkD2Available, isImageGenConfigured } from '../tools/visualTools.js';
+import { checkD2Available } from '../tools/visualTools.js';
 
 const providerIdEnum = z.enum([
   'agy',
@@ -133,20 +128,6 @@ const testConnectionSchema = z.object({
 });
 
 export const settingsRouter = new Hono();
-
-async function buildHealthSnapshot(): Promise<HealthInfo> {
-  const selection = getDefaultProviderSelection();
-  return {
-    ok: true,
-    defaultProvider: selection.provider,
-    defaultModel: selection.model || DEFAULT_MODELS[selection.provider],
-    defaultBaseUrl: selection.baseUrl,
-    configuredProviders: getConfiguredProviders(),
-    d2Available: await checkD2Available(),
-    imageGenAvailable: isImageGenConfigured(),
-    suggestedRepoPath: process.cwd(),
-  };
-}
 
 settingsRouter.get('/', async (c) => {
   const d2Available = await checkD2Available();
