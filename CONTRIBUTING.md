@@ -39,7 +39,8 @@ You **don't need an API key** to develop. With no provider configured, Scavenger
 | --- | --- |
 | `pnpm dev` | Run the backend (`tsx watch`) and frontend (`vite`) together |
 | `pnpm test` | Run the Vitest suite once |
-| `pnpm typecheck` | Typecheck the whole project with `tsc --noEmit` |
+| `pnpm typecheck` | Typecheck client, tests, and server (`tsconfig.json` and `tsconfig.server.json`) |
+| `pnpm check:contributing` | Verify import suffixes, read-only guardrail boundaries, and env var docs |
 | `pnpm build` | Build the production client and server into `dist/` |
 | `pnpm start` | Run the compiled production server |
 
@@ -84,10 +85,11 @@ Keep each pull request focused on one thing. Two unrelated fixes are easier to r
 
 ### 4. Check your work locally
 
-There is no CI yet, so these checks are up to you. Run both and make sure they pass before you open a PR:
+There is no CI yet, so these checks are up to you. Run all three and make sure they pass before you open a PR:
 
 ```bash
 pnpm typecheck
+pnpm check:contributing
 pnpm test
 ```
 
