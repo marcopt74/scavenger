@@ -14,7 +14,8 @@
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist/server/server/index.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:single-source": "node scripts/check-single-source.mjs"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.107",
