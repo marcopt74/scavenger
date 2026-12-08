@@ -19,7 +19,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CodePeekTarget,
   KnowledgeGraphModuleNode,
@@ -162,13 +162,16 @@ export function ArchitectureGraphModal({
   } | null>(null);
   const backdropMouseDownRef = useRef(false);
 
-  async function loadGraphData() {
+  const selectedModuleIdRef = useRef(selectedModuleId);
+  selectedModuleIdRef.current = selectedModuleId;
+
+  const loadGraphData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const response = await fetchKnowledgeGraph(session.id);
       setGraph(response);
-      if (response.modules.length > 0 && !selectedModuleId) {
+      if (response.modules.length > 0 && !selectedModuleIdRef.current) {
         const entryOrFirst =
           response.modules.find((m) => m.layer === 'entry') ??
           response.modules.find((m) => m.layer === 'core') ??
@@ -184,11 +187,11 @@ export function ArchitectureGraphModal({
     } finally {
       setLoading(false);
     }
-  }
+  }, [session.id]);
 
   useEffect(() => {
     void loadGraphData();
-  }, [session.id]);
+  }, [loadGraphData]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {

@@ -1,8 +1,23 @@
 export type OnboardingStage = 0 | 1 | 2 | 3 | 4;
 
-export type CorePillarId = 'recon' | 'purpose' | 'architecture' | 'flows' | 'evolution';
+export const CORE_PILLAR_IDS = [
+  'recon',
+  'purpose',
+  'architecture',
+  'flows',
+  'evolution',
+] as const;
 
-export type TopicMastery = 'unexplored' | 'introduced' | 'developing' | 'solid';
+export type CorePillarId = (typeof CORE_PILLAR_IDS)[number];
+
+export const TOPIC_MASTERY_LEVELS = [
+  'unexplored',
+  'introduced',
+  'developing',
+  'solid',
+] as const;
+
+export type TopicMastery = (typeof TOPIC_MASTERY_LEVELS)[number];
 
 export interface StageMetadata {
   id: OnboardingStage;

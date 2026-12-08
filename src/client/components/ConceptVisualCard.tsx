@@ -7,6 +7,7 @@ import {
   downloadSvgMarkup,
   prepareSvgForLightbox,
 } from '../utils/mermaidTheme';
+import { SafeSvg } from './SafeSvg';
 import { VisualLightbox } from './VisualLightbox';
 
 type ConceptVisual = Extract<VisualArtifact, { kind: 'concept-image' }>;
@@ -94,9 +95,9 @@ export function ConceptVisualCard({ visual }: { visual: ConceptVisual }) {
               />
             </div>
           ) : hasSvg ? (
-            <div
+            <SafeSvg
               className="visual-svg-host concept-svg-host"
-              dangerouslySetInnerHTML={{ __html: visual.svgMarkup! }}
+              markup={visual.svgMarkup!}
             />
           ) : (
             <div className="visual-fallback-box">
@@ -156,9 +157,9 @@ export function ConceptVisualCard({ visual }: { visual: ConceptVisual }) {
               draggable={false}
             />
           ) : lightboxSvg ? (
-            <div
+            <SafeSvg
               className="lightbox-svg-inner concept-lightbox-svg"
-              dangerouslySetInnerHTML={{ __html: lightboxSvg }}
+              markup={lightboxSvg}
             />
           ) : null}
         </VisualLightbox>

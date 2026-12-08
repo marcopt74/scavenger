@@ -28,19 +28,53 @@ import type {
 } from '../../shared/types';
 import { consumeSSEStream } from './sse';
 
-export async function fetchHealth(): Promise<HealthInfo> {
-  const res = await fetch('/api/health');
-  if (!res.ok) {
-    throw new Error(`Health check failed (${res.status})`);
+interface JsonFetchResult<T> {
+  res: Response;
+  data: T | null;
+}
+
+/**
+ * Safely parses JSON HTTP responses without throwing opaque `SyntaxError`s
+ * when a proxy or gateway returns an HTML error page (e.g. 502 Bad Gateway).
+ */
+export async function fetchJsonSafe<T>(
+  input: string,
+  init?: RequestInit
+): Promise<JsonFetchResult<T>> {
+  const res = await fetch(input, init);
+  const text = await res.text();
+  if (!text.trim()) {
+    return { res, data: null };
   }
-  return res.json() as Promise<HealthInfo>;
+  try {
+    return { res, data: JSON.parse(text) as T };
+  } catch {
+    return { res, data: null };
+  }
+}
+
+function extractHttpError(
+  data: { error?: string } | null,
+  status: number,
+  fallback: string
+): string {
+  return data?.error || `${fallback} (${status})`;
+}
+
+export async function fetchHealth(): Promise<HealthInfo> {
+  const { res, data } = await fetchJsonSafe<HealthInfo & { error?: string }>('/api/health');
+  if (!res.ok || !data) {
+    throw new Error(extractHttpError(data, res.status, 'Health check failed'));
+  }
+  return data;
 }
 
 export async function fetchSettings(): Promise<PublicSettings> {
-  const res = await fetch('/api/settings');
-  const data = (await res.json()) as { settings?: PublicSettings; error?: string };
-  if (!res.ok || !data.settings) {
-    throw new Error(data.error || `Failed to load settings (${res.status})`);
+  const { res, data } = await fetchJsonSafe<{ settings?: PublicSettings; error?: string }>(
+    '/api/settings'
+  );
+  if (!res.ok || !data?.settings) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to load settings'));
   }
   return data.settings;
 }
@@ -48,18 +82,17 @@ export async function fetchSettings(): Promise<PublicSettings> {
 export async function saveSettings(
   payload: UpdateSettingsPayload
 ): Promise<{ settings: PublicSettings; health: HealthInfo }> {
-  const res = await fetch('/api/settings', {
+  const { res, data } = await fetchJsonSafe<{
+    settings?: PublicSettings;
+    health?: HealthInfo;
+    error?: string;
+  }>('/api/settings', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = (await res.json()) as {
-    settings?: PublicSettings;
-    health?: HealthInfo;
-    error?: string;
-  };
-  if (!res.ok || !data.settings || !data.health) {
-    throw new Error(data.error || `Failed to save settings (${res.status})`);
+  if (!res.ok || !data?.settings || !data.health) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to save settings'));
   }
   return { settings: data.settings, health: data.health };
 }
@@ -67,14 +100,16 @@ export async function saveSettings(
 export async function testProviderConnection(
   payload: TestConnectionPayload
 ): Promise<TestConnectionResult> {
-  const res = await fetch('/api/settings/test', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  const data = (await res.json()) as Partial<TestConnectionResult> & { error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || `Connection test failed (${res.status})`);
+  const { res, data } = await fetchJsonSafe<Partial<TestConnectionResult> & { error?: string }>(
+    '/api/settings/test',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok || !data) {
+    throw new Error(extractHttpError(data, res.status, 'Connection test failed'));
   }
   return {
     ok: Boolean(data.ok),
@@ -87,10 +122,11 @@ export async function testProviderConnection(
 
 export async function fetchAgyModels(refresh = false): Promise<AgyModelsResponse> {
   const query = refresh ? '?refresh=true' : '';
-  const res = await fetch(`/api/settings/agy/models${query}`);
-  const data = (await res.json()) as Partial<AgyModelsResponse> & { error?: string };
-  if (!res.ok || !Array.isArray(data.models)) {
-    throw new Error(data.error || `Failed to load agy models (${res.status})`);
+  const { res, data } = await fetchJsonSafe<Partial<AgyModelsResponse> & { error?: string }>(
+    `/api/settings/agy/models${query}`
+  );
+  if (!res.ok || !Array.isArray(data?.models)) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to load agy models'));
   }
   return {
     models: data.models,
@@ -102,12 +138,12 @@ export async function fetchAgyModels(refresh = false): Promise<AgyModelsResponse
 }
 
 export async function startAgyLogin(): Promise<AgyLoginResponse> {
-  const res = await fetch('/api/settings/agy/login', {
-    method: 'POST',
-  });
-  const data = (await res.json()) as Partial<AgyLoginResponse> & { error?: string };
-  if (!res.ok || !data.status) {
-    throw new Error(data.error || `Failed to start agy sign-in (${res.status})`);
+  const { res, data } = await fetchJsonSafe<Partial<AgyLoginResponse> & { error?: string }>(
+    '/api/settings/agy/login',
+    { method: 'POST' }
+  );
+  if (!res.ok || !data?.status) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to start agy sign-in'));
   }
   return {
     status: data.status,
@@ -124,10 +160,11 @@ export async function fetchCopilotModels(
   if (refresh) params.set('refresh', 'true');
   if (domain?.trim()) params.set('domain', domain.trim());
   const query = params.toString();
-  const res = await fetch(`/api/settings/copilot/models${query ? `?${query}` : ''}`);
-  const data = (await res.json()) as Partial<CopilotModelsResponse> & { error?: string };
-  if (!res.ok || !Array.isArray(data.models)) {
-    throw new Error(data.error || `Failed to load Copilot models (${res.status})`);
+  const { res, data } = await fetchJsonSafe<Partial<CopilotModelsResponse> & { error?: string }>(
+    `/api/settings/copilot/models${query ? `?${query}` : ''}`
+  );
+  if (!res.ok || !Array.isArray(data?.models)) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to load Copilot models'));
   }
   return {
     models: data.models,
@@ -139,14 +176,15 @@ export async function fetchCopilotModels(
 export async function startCopilotDeviceFlow(
   domain?: string
 ): Promise<CopilotDeviceFlowStartResponse> {
-  const res = await fetch('/api/settings/copilot/device/start', {
+  const { res, data } = await fetchJsonSafe<
+    Partial<CopilotDeviceFlowStartResponse> & { error?: string }
+  >('/api/settings/copilot/device/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ domain: domain?.trim() || undefined }),
   });
-  const data = (await res.json()) as Partial<CopilotDeviceFlowStartResponse> & { error?: string };
-  if (!res.ok || !data.deviceCode || !data.userCode || !data.verificationUri) {
-    throw new Error(data.error || `Failed to start GitHub Copilot sign-in (${res.status})`);
+  if (!res.ok || !data?.deviceCode || !data.userCode || !data.verificationUri) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to start GitHub Copilot sign-in'));
   }
   return data as CopilotDeviceFlowStartResponse;
 }
@@ -155,14 +193,15 @@ export async function pollCopilotDeviceFlow(
   deviceCode: string,
   domain?: string
 ): Promise<CopilotDeviceFlowPollResponse> {
-  const res = await fetch('/api/settings/copilot/device/poll', {
+  const { res, data } = await fetchJsonSafe<
+    Partial<CopilotDeviceFlowPollResponse> & { error?: string }
+  >('/api/settings/copilot/device/poll', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ deviceCode, domain: domain?.trim() || undefined }),
   });
-  const data = (await res.json()) as Partial<CopilotDeviceFlowPollResponse> & { error?: string };
-  if (!res.ok || !data.status) {
-    throw new Error(data.error || `Device sign-in check failed (${res.status})`);
+  if (!res.ok || !data?.status) {
+    throw new Error(extractHttpError(data, res.status, 'Device sign-in check failed'));
   }
   return data as CopilotDeviceFlowPollResponse;
 }
@@ -181,11 +220,12 @@ export async function browseDirectory(
   if (options?.fallback) params.set('fallback', 'true');
 
   const query = params.toString();
-  const res = await fetch(`/api/fs/browse${query ? `?${query}` : ''}`, { signal });
-  const data = (await res.json()) as Partial<DirectoryBrowseResponse> & { error?: string };
+  const { res, data } = await fetchJsonSafe<
+    Partial<DirectoryBrowseResponse> & { error?: string }
+  >(`/api/fs/browse${query ? `?${query}` : ''}`, { signal });
 
-  if (!res.ok || !data.currentPath) {
-    throw new Error(data.error || `Failed to browse directory (${res.status})`);
+  if (!res.ok || !data?.currentPath) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to browse directory'));
   }
   return data as DirectoryBrowseResponse;
 }
@@ -194,10 +234,11 @@ export async function fetchSessionsList(repoPath?: string): Promise<SessionsList
   const params = new URLSearchParams();
   if (repoPath) params.set('repoPath', repoPath);
   const query = params.toString();
-  const res = await fetch(`/api/sessions${query ? `?${query}` : ''}`);
-  const data = (await res.json()) as Partial<SessionsListResponse> & { error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || `Failed to load sessions (${res.status})`);
+  const { res, data } = await fetchJsonSafe<Partial<SessionsListResponse> & { error?: string }>(
+    `/api/sessions${query ? `?${query}` : ''}`
+  );
+  if (!res.ok || !data) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to load sessions'));
   }
   return {
     sessions: Array.isArray(data.sessions) ? data.sessions : [],
@@ -206,21 +247,22 @@ export async function fetchSessionsList(repoPath?: string): Promise<SessionsList
 }
 
 export async function fetchSession(sessionId: string): Promise<SessionPublicState> {
-  const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`);
-  const data = (await res.json()) as { session?: SessionPublicState; error?: string };
-  if (!res.ok || !data.session) {
-    throw new Error(data.error || `Session not found (${res.status})`);
+  const { res, data } = await fetchJsonSafe<{ session?: SessionPublicState; error?: string }>(
+    `/api/sessions/${encodeURIComponent(sessionId)}`
+  );
+  if (!res.ok || !data?.session) {
+    throw new Error(extractHttpError(data, res.status, 'Session not found'));
   }
   return data.session;
 }
 
 export async function deleteSessionById(sessionId: string): Promise<SessionsListResponse> {
-  const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {
-    method: 'DELETE',
-  });
-  const data = (await res.json()) as Partial<SessionsListResponse> & { error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || `Failed to delete session (${res.status})`);
+  const { res, data } = await fetchJsonSafe<Partial<SessionsListResponse> & { error?: string }>(
+    `/api/sessions/${encodeURIComponent(sessionId)}`,
+    { method: 'DELETE' }
+  );
+  if (!res.ok || !data) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to delete session'));
   }
   return {
     sessions: Array.isArray(data.sessions) ? data.sessions : [],
@@ -238,20 +280,21 @@ export async function createSession(
   provider?: ProviderSelection,
   options?: CreateSessionOptions
 ): Promise<SessionPublicState> {
-  const res = await fetch('/api/sessions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      repoPath,
-      provider,
-      startFresh: options?.startFresh,
-      tone: options?.tone,
-    }),
-  });
-
-  const data = (await res.json()) as { session?: SessionPublicState; error?: string };
-  if (!res.ok || !data.session) {
-    throw new Error(data.error || `Failed to start session (${res.status})`);
+  const { res, data } = await fetchJsonSafe<{ session?: SessionPublicState; error?: string }>(
+    '/api/sessions',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        repoPath,
+        provider,
+        startFresh: options?.startFresh,
+        tone: options?.tone,
+      }),
+    }
+  );
+  if (!res.ok || !data?.session) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to start session'));
   }
   return data.session;
 }
@@ -260,7 +303,8 @@ export async function streamSessionInit(
   repoPath: string,
   onEvent: (event: ScanSSEEvent) => void,
   provider?: ProviderSelection,
-  options?: CreateSessionOptions
+  options?: CreateSessionOptions,
+  signal?: AbortSignal
 ): Promise<SessionPublicState> {
   const res = await fetch('/api/sessions/stream-init', {
     method: 'POST',
@@ -271,6 +315,7 @@ export async function streamSessionInit(
       startFresh: options?.startFresh,
       tone: options?.tone,
     }),
+    signal,
   });
 
   if (!res.ok || !res.body) {
@@ -279,7 +324,7 @@ export async function streamSessionInit(
       const json = (await res.json()) as { error?: string };
       if (json.error) errText = json.error;
     } catch {
-      // ignore
+      // Non-JSON error body
     }
     throw new Error(errText);
   }
@@ -315,19 +360,18 @@ export async function checkSessionKnowledgeStatus(
   changedFilesCount: number;
   commitsBehind: number;
 }> {
-  const res = await fetch(
-    `/api/sessions/${encodeURIComponent(sessionId)}/knowledge?autoRefresh=${autoRefresh ? 'true' : 'false'}`
-  );
-  const data = (await res.json()) as {
+  const { res, data } = await fetchJsonSafe<{
     session?: SessionPublicState;
     knowledgeStatus?: KnowledgeBaseStatus;
     refreshed?: boolean;
     changedFilesCount?: number;
     commitsBehind?: number;
     error?: string;
-  };
-  if (!res.ok || !data.session) {
-    throw new Error(data.error || `Failed to check knowledge status (${res.status})`);
+  }>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/knowledge?autoRefresh=${autoRefresh ? 'true' : 'false'}`
+  );
+  if (!res.ok || !data?.session) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to check knowledge status'));
   }
   return {
     session: data.session,
@@ -347,20 +391,19 @@ export async function refreshSessionKnowledge(
   refreshed: boolean;
   changedFilesCount: number;
 }> {
-  const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/knowledge/refresh`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode }),
-  });
-  const data = (await res.json()) as {
+  const { res, data } = await fetchJsonSafe<{
     session?: SessionPublicState;
     knowledgeStatus?: KnowledgeBaseStatus;
     refreshed?: boolean;
     changedFilesCount?: number;
     error?: string;
-  };
-  if (!res.ok || !data.session) {
-    throw new Error(data.error || `Failed to refresh knowledge base (${res.status})`);
+  }>(`/api/sessions/${encodeURIComponent(sessionId)}/knowledge/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  });
+  if (!res.ok || !data?.session) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to refresh knowledge base'));
   }
   return {
     session: data.session,
@@ -380,15 +423,16 @@ export async function patchSession(
     tone?: ConversationTone;
   }
 ): Promise<SessionPublicState> {
-  const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
-  });
-
-  const data = (await res.json()) as { session?: SessionPublicState; error?: string };
-  if (!res.ok || !data.session) {
-    throw new Error(data.error || `Failed to update session (${res.status})`);
+  const { res, data } = await fetchJsonSafe<{ session?: SessionPublicState; error?: string }>(
+    `/api/sessions/${encodeURIComponent(sessionId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }
+  );
+  if (!res.ok || !data?.session) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to update session'));
   }
   return data.session;
 }
@@ -396,12 +440,18 @@ export async function patchSession(
 export async function renderD2Diagram(
   source: string
 ): Promise<{ ok: boolean; svg?: string; error?: string }> {
-  const res = await fetch('/api/render/d2', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source }),
-  });
-  return res.json() as Promise<{ ok: boolean; svg?: string; error?: string }>;
+  const { res, data } = await fetchJsonSafe<{ ok: boolean; svg?: string; error?: string }>(
+    '/api/render/d2',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source }),
+    }
+  );
+  if (!data) {
+    return { ok: false, error: `Failed to render D2 diagram (${res.status})` };
+  }
+  return data;
 }
 
 export async function fetchCodePeekFile(
@@ -417,12 +467,11 @@ export async function fetchCodePeekFile(
   if (options.startLine !== undefined) params.set('startLine', String(options.startLine));
   if (options.endLine !== undefined) params.set('endLine', String(options.endLine));
 
-  const res = await fetch(
+  const { res, data } = await fetchJsonSafe<Partial<CodePeekFileResponse> & { error?: string }>(
     `/api/sessions/${encodeURIComponent(sessionId)}/peek/file?${params.toString()}`
   );
-  const data = (await res.json()) as Partial<CodePeekFileResponse> & { error?: string };
-  if (!res.ok || !data.path) {
-    throw new Error(data.error || `Failed to inspect file (${res.status})`);
+  if (!res.ok || !data?.path) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to inspect file'));
   }
   return data as CodePeekFileResponse;
 }
@@ -442,12 +491,11 @@ export async function fetchCodePeekGit(
   if (options.startLine !== undefined) params.set('startLine', String(options.startLine));
   if (options.endLine !== undefined) params.set('endLine', String(options.endLine));
 
-  const res = await fetch(
+  const { res, data } = await fetchJsonSafe<Partial<CodePeekGitResponse> & { error?: string }>(
     `/api/sessions/${encodeURIComponent(sessionId)}/peek/git?${params.toString()}`
   );
-  const data = (await res.json()) as Partial<CodePeekGitResponse> & { error?: string };
-  if (!res.ok || data.output === undefined) {
-    throw new Error(data.error || `Failed to inspect git history (${res.status})`);
+  if (!res.ok || data?.output === undefined) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to inspect git history'));
   }
   return data as CodePeekGitResponse;
 }
@@ -455,12 +503,11 @@ export async function fetchCodePeekGit(
 export async function fetchKnowledgeGraph(
   sessionId: string
 ): Promise<KnowledgeGraphResponse> {
-  const res = await fetch(
+  const { res, data } = await fetchJsonSafe<Partial<KnowledgeGraphResponse> & { error?: string }>(
     `/api/sessions/${encodeURIComponent(sessionId)}/knowledge/graph`
   );
-  const data = (await res.json()) as Partial<KnowledgeGraphResponse> & { error?: string };
-  if (!res.ok || !Array.isArray(data.modules)) {
-    throw new Error(data.error || `Failed to load architecture graph (${res.status})`);
+  if (!res.ok || !Array.isArray(data?.modules)) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to load architecture graph'));
   }
   return data as KnowledgeGraphResponse;
 }
@@ -471,12 +518,11 @@ export async function exportSessionHandbook(
 ): Promise<HandbookExportResponse> {
   const params = new URLSearchParams();
   params.set('format', format);
-  const res = await fetch(
+  const { res, data } = await fetchJsonSafe<Partial<HandbookExportResponse> & { error?: string }>(
     `/api/sessions/${encodeURIComponent(sessionId)}/export?${params.toString()}`
   );
-  const data = (await res.json()) as Partial<HandbookExportResponse> & { error?: string };
-  if (!res.ok || !data.content || !data.filename) {
-    throw new Error(data.error || `Failed to export onboarding handbook (${res.status})`);
+  if (!res.ok || !data?.content || !data.filename) {
+    throw new Error(extractHttpError(data, res.status, 'Failed to export onboarding handbook'));
   }
   return data as HandbookExportResponse;
 }
@@ -485,12 +531,14 @@ export async function streamChatTurn(
   sessionId: string,
   message: string,
   onEvent: (event: SSEEvent) => void,
-  provider?: ProviderSelection
+  provider?: ProviderSelection,
+  signal?: AbortSignal
 ): Promise<void> {
   const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message, provider }),
+    signal,
   });
 
   if (!res.ok || !res.body) {
@@ -499,7 +547,7 @@ export async function streamChatTurn(
       const json = (await res.json()) as { error?: string };
       if (json.error) errText = json.error;
     } catch {
-      // ignore
+      // Non-JSON error body
     }
     throw new Error(errText);
   }

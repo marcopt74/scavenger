@@ -22,6 +22,7 @@ import {
 import type { MermaidLook } from '../utils/mermaidTheme';
 import { getDocumentTheme, THEME_CHANGE_EVENT } from '../utils/theme';
 import type { ThemeMode } from '../utils/theme';
+import { SafeSvg } from './SafeSvg';
 import { VisualLightbox } from './VisualLightbox';
 
 export interface DiagramCardProps {
@@ -255,10 +256,11 @@ export function DiagramCard({
               <span className="visual-skeleton-label">Rendering diagram…</span>
             </div>
           ) : svg ? (
-            <div
+            <SafeSvg
               className={`visual-svg-host diagram-svg-host ${loading ? 'is-refreshing' : ''}${isInteractive ? ' is-interactive' : ''}`}
               onClick={handleDiagramClick}
-              dangerouslySetInnerHTML={{ __html: svg }}
+              markup={svg}
+              allowSafeHtmlLabels={format === 'mermaid'}
             />
           ) : (
             <div className="visual-fallback-box">
@@ -338,9 +340,10 @@ export function DiagramCard({
           downloadPrimaryLabel="PNG"
           onClose={() => setExpanded(false)}
         >
-          <div
+          <SafeSvg
             className="lightbox-svg-inner"
-            dangerouslySetInnerHTML={{ __html: lightboxSvg }}
+            markup={lightboxSvg}
+            allowSafeHtmlLabels={format === 'mermaid'}
           />
         </VisualLightbox>
       )}

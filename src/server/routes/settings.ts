@@ -115,12 +115,36 @@ const devicePollSchema = z.object({
   domain: copilotDomainSchema.optional(),
 });
 
-const testConnectionSchema = z.object({
-  provider: providerIdSchema,
-  model: z.string().max(160).optional(),
-  baseUrl: z.string().trim().max(240).optional(),
-  apiKey: z.string().max(512).optional(),
-});
+const testConnectionSchema = z
+  .object({
+    provider: providerIdSchema,
+    model: z.string().max(160).optional(),
+    baseUrl: z.string().trim().max(240).optional(),
+    apiKey: z.string().max(512).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.baseUrl) return;
+    if (data.provider === 'copilot') {
+      const check = copilotDomainSchema.safeParse(data.baseUrl);
+      if (!check.success) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['baseUrl'],
+          message: check.error.issues[0]?.message || 'Invalid GitHub domain.',
+        });
+      }
+    } else if (data.provider === 'openai-compatible') {
+      const check = httpUrlSchema.safeParse(data.baseUrl);
+      if (!check.success) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['baseUrl'],
+          message:
+            check.error.issues[0]?.message || 'Base URL must be a valid http:// or https:// URL.',
+        });
+      }
+    }
+  });
 
 export const settingsRouter = new Hono();
 

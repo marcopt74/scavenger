@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   DEFAULT_TONE,
@@ -34,6 +33,7 @@ import { loadKnowledgeMap, toKnowledgeBaseStatus } from '../knowledge/knowledgeS
 import {
   ensurePrivateDirSync,
   removePrivateFileSync,
+  resolvePrivateStorePath,
   writePrivateJsonAtomicSync,
 } from '../persistence/privateStore.js';
 import {
@@ -109,14 +109,7 @@ let hydratedDirPath: string | null = null;
  * Defaults to ~/.scavenger/sessions (outside any target repository).
  */
 export function getSessionsDirPath(): string {
-  const custom = process.env.SCAVENGER_SESSIONS_DIR?.trim();
-  if (custom) {
-    return path.resolve(custom);
-  }
-  if (process.env.VITEST) {
-    return path.join(os.tmpdir(), `scavenger-vitest-sessions-${process.pid}`);
-  }
-  return path.join(os.homedir(), '.scavenger', 'sessions');
+  return resolvePrivateStorePath('SCAVENGER_SESSIONS_DIR', 'sessions');
 }
 
 export function ensureSessionsDirSync(): string {

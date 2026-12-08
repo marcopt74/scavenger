@@ -38,8 +38,10 @@ You **don't need an API key** to develop. With no provider configured, Scavenger
 | Script | What it does |
 | --- | --- |
 | `pnpm dev` | Run the backend (`tsx watch`) and frontend (`vite`) together |
-| `pnpm test` | Run the Vitest suite once |
-| `pnpm typecheck` | Typecheck client, tests, and server (`tsconfig.json` and `tsconfig.server.json`) |
+| `pnpm run check` | Run the full verification gate (Biome lint, 3-way typecheck, convention/guardrail scripts, Vitest, build, shell check) |
+| `pnpm run lint` | Run Biome linter checks |
+| `pnpm test` | Run the isolated Vitest suite once |
+| `pnpm typecheck` | Typecheck root, client (DOM-only), and server (Node-only) configs |
 | `pnpm check:contributing` | Verify import suffixes, read-only guardrail boundaries, and env var docs |
 | `pnpm build` | Build the production client and server into `dist/` |
 | `pnpm start` | Run the compiled production server |
@@ -85,15 +87,13 @@ Keep each pull request focused on one thing. Two unrelated fixes are easier to r
 
 ### 4. Check your work locally
 
-There is no CI yet, so these checks are up to you. Run all three and make sure they pass before you open a PR:
+GitHub Actions runs `pnpm run check` on every push and pull request. Run the same command locally before opening a PR:
 
 ```bash
-pnpm typecheck
-pnpm check:contributing
-pnpm test
+pnpm run check
 ```
 
-If you changed anything in the build or server startup path, also run `pnpm build`.
+This single command runs Biome linting, strict client/server/root TypeScript checks, all static convention/guardrail scripts (`check:readonly-writes`, `check:streaming`, `check:contributing`, `check:no-fake-eslint`, `check:single-source`), all Vitest suites (including `architectureGuardrails.test.ts`), the production client/server build, and shell syntax checks.
 
 ### 5. Commit
 
@@ -136,7 +136,7 @@ A maintainer will review your PR. Push follow-up commits to the same branch to a
 - **Import paths:**
   - In `src/server/`, `src/shared/` and `tests/`, write relative imports with a `.js` suffix (`import { runReadOnlyGit } from '../guardrails/gitGuard.js';`). The server compiles to native ES modules, which require the extension at runtime.
   - In `src/client/`, leave the suffix off (`import { browseDirectory } from '../api/client';`). Vite resolves those paths.
-- **Formatting:** the project has no formatter configured yet, so match the surrounding code: 2-space indentation, single quotes, semicolons.
+- **Formatting & linting:** Configured via [`biome.json`](biome.json) (2-space indentation, single quotes, semicolons). Run `pnpm run lint` (or `pnpm run lint:fix`) and `pnpm run format:check`. Architectural boundaries (`node:fs`/`child_process` allowlists, ESM `.js` suffixes, `SafeSvg`, `.env.example` parity) are enforced mechanically by [`tests/architectureGuardrails.test.ts`](tests/architectureGuardrails.test.ts).
 - **Tests** live in `tests/*.test.ts` and run in a Node environment with Vitest. Add or update tests alongside any change in behavior.
 
 ---

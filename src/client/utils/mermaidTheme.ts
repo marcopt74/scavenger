@@ -1,5 +1,6 @@
 import mermaid from 'mermaid';
 import type { MermaidConfig } from 'mermaid';
+import { sanitizeSvg } from '../../shared/svgSanitizer';
 import { getDocumentTheme } from './theme';
 import type { ThemeMode } from './theme';
 
@@ -456,6 +457,25 @@ export function downloadDataUrl(dataUrl: string, title: string, ext = 'png'): vo
   a.click();
 }
 
+function parseSvgElementSafely(svgMarkup: string): SVGSVGElement | null {
+  if (typeof DOMParser === 'undefined') {
+    return null;
+  }
+  const safeMarkup = sanitizeSvg(svgMarkup, { allowSafeHtmlLabels: true });
+  if (!safeMarkup) {
+    return null;
+  }
+  const doc = new DOMParser().parseFromString(safeMarkup, 'image/svg+xml');
+  if (doc.querySelector('parsererror')) {
+    return null;
+  }
+  const root = doc.documentElement;
+  if (!root || root.tagName.toLowerCase() !== 'svg') {
+    return null;
+  }
+  return root as unknown as SVGSVGElement;
+}
+
 /**
  * Prepares an inline SVG string for rendering inside the zoom/pan Lightbox:
  * 1. Computes explicit pixel dimensions from `viewBox` scaled to fit the viewport
@@ -465,14 +485,9 @@ export function downloadDataUrl(dataUrl: string, title: string, ext = 'png'): vo
  */
 export function prepareSvgForLightbox(svgMarkup: string): string {
   try {
-    if (typeof document === 'undefined') {
-      return svgMarkup;
-    }
-    const host = document.createElement('div');
-    host.innerHTML = svgMarkup;
-    const svgEl = host.querySelector('svg');
+    const svgEl = parseSvgElementSafely(svgMarkup);
     if (!svgEl) {
-      return svgMarkup;
+      return sanitizeSvg(svgMarkup, { allowSafeHtmlLabels: true }) ?? '';
     }
 
     // 1. Extract natural dimensions from viewBox (or numeric width/height fallback)
@@ -566,9 +581,9 @@ export function prepareSvgForLightbox(svgMarkup: string): string {
       }
     }
 
-    return svgEl.outerHTML;
+    return new XMLSerializer().serializeToString(svgEl);
   } catch {
-    return svgMarkup;
+    return sanitizeSvg(svgMarkup, { allowSafeHtmlLabels: true }) ?? '';
   }
 }
 
@@ -582,9 +597,7 @@ export async function downloadSvgAsPng(
   scale = 2
 ): Promise<void> {
   try {
-    const host = document.createElement('div');
-    host.innerHTML = svgMarkup;
-    const svgEl = host.querySelector('svg');
+    const svgEl = parseSvgElementSafely(svgMarkup);
     if (!svgEl) {
       downloadSvgMarkup(svgMarkup, title);
       return;

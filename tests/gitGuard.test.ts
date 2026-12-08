@@ -75,4 +75,56 @@ describe('gitGuard (strict read-only git allowlist)', () => {
     expect(() => validateGitArgs('log', ['--oneline\n--exec=rm'])).toThrow(GuardrailViolationError);
     expect(() => validateGitArgs('log', ['HEAD\0'])).toThrow(GuardrailViolationError);
   });
+
+  it('blocks external file-reading escape flags (--no-index, -O, --exclude-from, --contents)', () => {
+    expect(() => validateGitArgs('diff', ['--no-index', '/etc/passwd', '/dev/null'])).toThrow(
+      GuardrailViolationError
+    );
+    expect(() => validateGitArgs('diff', ['-O/etc/passwd'])).toThrow(GuardrailViolationError);
+    expect(() => validateGitArgs('diff', ['--orderfile=/etc/passwd'])).toThrow(
+      GuardrailViolationError
+    );
+    expect(() => validateGitArgs('ls-files', ['--exclude-from=/etc/passwd'])).toThrow(
+      GuardrailViolationError
+    );
+    expect(() => validateGitArgs('blame', ['--contents=/etc/passwd', 'README.md'])).toThrow(
+      GuardrailViolationError
+    );
+    expect(() => validateGitArgs('log', ['--open-files-in-pager'])).toThrow(
+      GuardrailViolationError
+    );
+  });
+
+  it('blocks bundled, attached, and unknown mutating short flags on branch and tag while allowing safe listing flags', () => {
+    // Bundled / attached bypass attempts must all be rejected
+    expect(() => validateGitArgs('branch', ['-Df', 'main'])).toThrow(GuardrailViolationError);
+    expect(() => validateGitArgs('branch', ['-Dmain'])).toThrow(GuardrailViolationError);
+    expect(() => validateGitArgs('branch', ['--show-current', '-Dmain'])).toThrow(
+      GuardrailViolationError
+    );
+    expect(() => validateGitArgs('branch', ['-mfoo'])).toThrow(GuardrailViolationError);
+    expect(() => validateGitArgs('branch', ['--list', '-Df', 'main'])).toThrow(
+      GuardrailViolationError
+    );
+    expect(() => validateGitArgs('branch', ['--delete=main'])).toThrow(GuardrailViolationError);
+
+    expect(() => validateGitArgs('tag', ['-df', 'v1.0.0'])).toThrow(GuardrailViolationError);
+    expect(() => validateGitArgs('tag', ['-af', 'v1.0.0'])).toThrow(GuardrailViolationError);
+    expect(() => validateGitArgs('tag', ['-am', 'msg', 'v1.0.0'])).toThrow(GuardrailViolationError);
+    expect(() => validateGitArgs('tag', ['--list', '-f', 'v1.0.0'])).toThrow(
+      GuardrailViolationError
+    );
+
+    // Safe read-only flags remain allowed
+    expect(validateGitArgs('branch', ['-a'])).toEqual(['branch', '--list', '-a']);
+    expect(validateGitArgs('branch', ['-vv'])).toEqual(['branch', '--list', '-vv']);
+    expect(validateGitArgs('branch', ['--list', '-r'])).toEqual(['branch', '--list', '-r']);
+    expect(validateGitArgs('tag', ['-n5'])).toEqual(['tag', '--list', '-n5']);
+    expect(validateGitArgs('show', ['--stat', '--patch', 'HEAD'])).toEqual([
+      'show',
+      '--stat',
+      '--patch',
+      'HEAD',
+    ]);
+  });
 });

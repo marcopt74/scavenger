@@ -174,7 +174,7 @@ interface ExtractedPathAndRange {
 }
 
 function extractLineRangeSuffix(token: string): ExtractedPathAndRange | null {
-  let working = token.trim();
+  const working = token.trim();
   if (!working) return null;
 
   // 1. Parenthetical line suffix: `src/foo/bar.ts (L10-25)`, `src/foo/bar.ts (L10-L25)`, `src/foo/bar.ts (lines 10-25)`, `src/foo/bar.ts (L10+)`

@@ -282,6 +282,145 @@ function CodeBlockWithCopy({
  * placing `[[visual:id]]` anchors inline, and turning inline file/line/commit citations
  * into clickable Read-Only Code Peek chips.
  */
+function MarkdownPre({ children }: { children?: ReactNode }) {
+  const propsRef = useContext(MarkdownDynamicPropsContext);
+  const currentProps = propsRef?.current ?? {};
+  const child = Array.isArray(children) ? children[0] : children;
+  if (
+    child &&
+    typeof child === 'object' &&
+    'props' in child &&
+    child.props &&
+    typeof child.props === 'object'
+  ) {
+    const props = child.props as { className?: string; children?: unknown };
+    const className = props.className || '';
+    const rawCode = String(props.children ?? '').replace(/\n$/, '');
+
+    if (className.includes('language-mermaid')) {
+      return (
+        <div style={{ margin: '14px 0' }}>
+          <DiagramCard
+            format="mermaid"
+            title="Architecture & Flow Diagram"
+            source={rawCode.trim()}
+            knownFiles={currentProps.knownFiles}
+            knownModules={currentProps.knownModules}
+            onOpenCodePeek={currentProps.onOpenCodePeek}
+            onAskPrompt={currentProps.onAskPrompt}
+          />
+        </div>
+      );
+    }
+    if (className.includes('language-d2')) {
+      return (
+        <div style={{ margin: '14px 0' }}>
+          <DiagramCard
+            format="d2"
+            title="Architecture Diagram"
+            source={rawCode.trim()}
+            knownFiles={currentProps.knownFiles}
+            knownModules={currentProps.knownModules}
+            onOpenCodePeek={currentProps.onOpenCodePeek}
+            onAskPrompt={currentProps.onAskPrompt}
+          />
+        </div>
+      );
+    }
+
+    if (rawCode.length > 0) {
+      const langMatch = className.match(/language-([A-Za-z0-9_-]+)/);
+      return (
+        <CodeBlockWithCopy
+          language={langMatch?.[1] ?? 'text'}
+          rawCode={rawCode}
+          className={className}
+        />
+      );
+    }
+  }
+  return (
+    <InsidePreContext.Provider value={true}>
+      <pre>{children}</pre>
+    </InsidePreContext.Provider>
+  );
+}
+
+function MarkdownCode({ className, children }: { className?: string; children?: ReactNode }) {
+  const insidePre = useContext(InsidePreContext);
+  const propsRef = useContext(MarkdownDynamicPropsContext);
+  const currentProps = propsRef?.current ?? {};
+  const rawText = String(children ?? '');
+  const isBlock =
+    insidePre ||
+    Boolean(className && className.includes('language-')) ||
+    rawText.includes('\n');
+
+  if (!isBlock && currentProps.onOpenCodePeek) {
+    const target = parseCodeCitation(rawText, { knownFiles: currentProps.knownFiles });
+    if (target) {
+      return (
+        <button
+          type="button"
+          className="inline-citation-chip"
+          onClick={() => currentProps.onOpenCodePeek?.(target)}
+          title="Click to peek in Read-Only Inspector"
+        >
+          {target.kind === 'git' ? (
+            <GitCommitHorizontal
+              size={12}
+              className="inline-citation-icon"
+              aria-hidden="true"
+            />
+          ) : (
+            <FileCode
+              size={12}
+              className="inline-citation-icon"
+              aria-hidden="true"
+            />
+          )}
+          <span>{children}</span>
+        </button>
+      );
+    }
+  }
+
+  return <code className={className}>{children}</code>;
+}
+
+function MarkdownBlockquote({ children }: { children?: ReactNode }) {
+  const callout = detectCalloutFromBlockquote(children);
+  if (!callout) {
+    return <blockquote>{children}</blockquote>;
+  }
+  if (callout.kind === 'details') {
+    return (
+      <details className="callout-card callout-details">
+        <summary className="callout-details-summary">
+          <Compass size={14} className="callout-icon" aria-hidden="true" />
+          <span>{callout.label || 'Under the hood'}</span>
+        </summary>
+        <div className="callout-details-body">{children}</div>
+      </details>
+    );
+  }
+  return (
+    <blockquote className={`callout-card callout-${callout.kind}`}>
+      <div className="callout-layout">
+        <span className="callout-icon-gutter">{renderCalloutIcon(callout.kind)}</span>
+        <div className="callout-body">{children}</div>
+      </div>
+    </blockquote>
+  );
+}
+
+const STATIC_MARKDOWN_COMPONENTS = {
+  mark: HighlighterMark,
+  blockquote: MarkdownBlockquote,
+  pre: MarkdownPre,
+  code: MarkdownCode,
+};
+
 export function MarkdownRenderer({
   content,
   isStreaming = false,
@@ -316,152 +455,16 @@ export function MarkdownRenderer({
     [content, availableIds]
   );
 
+  const settledContent = isStreaming ? '' : content;
   const remarkPlugins = useMemo(() => {
     const matchedGlossaryTerms = new Set<string>();
+    const includeGlossary = !isStreaming && settledContent.length > 0 && glossary && glossary.length > 0;
     return [
       remarkGfm,
       createRemarkHighlighter({ allowFallback: !isStreaming }),
-      ...(!isStreaming && glossary && glossary.length > 0
-        ? [createRemarkGlossary(glossary, matchedGlossaryTerms)]
-        : []),
+      ...(includeGlossary ? [createRemarkGlossary(glossary, matchedGlossaryTerms)] : []),
     ];
-  }, [isStreaming, glossary, isStreaming ? '' : content]);
-
-  const markdownComponents = useMemo(
-    () => ({
-      mark: HighlighterMark,
-      blockquote({ children }: { children?: ReactNode }) {
-        const callout = detectCalloutFromBlockquote(children);
-        if (!callout) {
-          return <blockquote>{children}</blockquote>;
-        }
-        if (callout.kind === 'details') {
-          return (
-            <details className="callout-card callout-details">
-              <summary className="callout-details-summary">
-                <Compass size={14} className="callout-icon" aria-hidden="true" />
-                <span>{callout.label || 'Under the hood'}</span>
-              </summary>
-              <div className="callout-details-body">{children}</div>
-            </details>
-          );
-        }
-        return (
-          <blockquote className={`callout-card callout-${callout.kind}`}>
-            <div className="callout-layout">
-              <span className="callout-icon-gutter">{renderCalloutIcon(callout.kind)}</span>
-              <div className="callout-body">{children}</div>
-            </div>
-          </blockquote>
-        );
-      },
-      pre({ children }: { children?: ReactNode }) {
-        const propsRef = useContext(MarkdownDynamicPropsContext);
-        const currentProps = propsRef?.current ?? {};
-        const child = Array.isArray(children) ? children[0] : children;
-        if (
-          child &&
-          typeof child === 'object' &&
-          'props' in child &&
-          child.props &&
-          typeof child.props === 'object'
-        ) {
-          const props = child.props as { className?: string; children?: unknown };
-          const className = props.className || '';
-          const rawCode = String(props.children ?? '').replace(/\n$/, '');
-
-          if (className.includes('language-mermaid')) {
-            return (
-              <div style={{ margin: '14px 0' }}>
-                <DiagramCard
-                  format="mermaid"
-                  title="Architecture & Flow Diagram"
-                  source={rawCode.trim()}
-                  knownFiles={currentProps.knownFiles}
-                  knownModules={currentProps.knownModules}
-                  onOpenCodePeek={currentProps.onOpenCodePeek}
-                  onAskPrompt={currentProps.onAskPrompt}
-                />
-              </div>
-            );
-          }
-          if (className.includes('language-d2')) {
-            return (
-              <div style={{ margin: '14px 0' }}>
-                <DiagramCard
-                  format="d2"
-                  title="Architecture Diagram"
-                  source={rawCode.trim()}
-                  knownFiles={currentProps.knownFiles}
-                  knownModules={currentProps.knownModules}
-                  onOpenCodePeek={currentProps.onOpenCodePeek}
-                  onAskPrompt={currentProps.onAskPrompt}
-                />
-              </div>
-            );
-          }
-
-          if (rawCode.length > 0) {
-            const langMatch = className.match(/language-([A-Za-z0-9_-]+)/);
-            return (
-              <CodeBlockWithCopy
-                language={langMatch?.[1] ?? 'text'}
-                rawCode={rawCode}
-                className={className}
-              />
-            );
-          }
-        }
-        return (
-          <InsidePreContext.Provider value={true}>
-            <pre>{children}</pre>
-          </InsidePreContext.Provider>
-        );
-      },
-      code({ className, children }: { className?: string; children?: ReactNode }) {
-        const insidePre = useContext(InsidePreContext);
-        const propsRef = useContext(MarkdownDynamicPropsContext);
-        const currentProps = propsRef?.current ?? {};
-        const rawText = String(children ?? '');
-        const isBlock =
-          insidePre ||
-          Boolean(className && className.includes('language-')) ||
-          rawText.includes('\n');
-
-        if (!isBlock && currentProps.onOpenCodePeek) {
-          const target = parseCodeCitation(rawText, { knownFiles: currentProps.knownFiles });
-          if (target) {
-            return (
-              <button
-                type="button"
-                className="inline-citation-chip"
-                onClick={() => currentProps.onOpenCodePeek?.(target)}
-                title="Click to peek in Read-Only Inspector"
-              >
-                {target.kind === 'git' ? (
-                  <GitCommitHorizontal
-                    size={12}
-                    className="inline-citation-icon"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <FileCode
-                    size={12}
-                    className="inline-citation-icon"
-                    aria-hidden="true"
-                  />
-                )}
-                <span>{children}</span>
-              </button>
-            );
-          }
-        }
-
-        return <code className={className}>{children}</code>;
-      },
-    }),
-    []
-  );
+  }, [isStreaming, glossary, settledContent]);
 
   return (
     <MarkdownDynamicPropsContext.Provider value={latestPropsRef}>
@@ -514,7 +517,7 @@ export function MarkdownRenderer({
               <ReactMarkdown
                 key={`md-${index}`}
                 remarkPlugins={remarkPlugins}
-                components={markdownComponents}
+                components={STATIC_MARKDOWN_COMPONENTS}
               >
                 {seg.content}
               </ReactMarkdown>

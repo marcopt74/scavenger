@@ -102,7 +102,7 @@ cp .env.example .env
 | --- | --- | --- |
 | `HOST` | Backend server bind host | `127.0.0.1` |
 | `PORT` | Backend server port | `3001` |
-| `INFRA_PUBLIC_ORIGIN` | Optional public origin allowed by CORS behind a gateway/proxy | — |
+| `INFRA_PUBLIC_ORIGIN` | Optional public origin allowed by CORS behind a gateway/proxy (`infra.agent.yaml`) | — |
 | `LLM_PROVIDER` | `agy` \| `copilot` \| `google` \| `openai` \| `anthropic` \| `openai-compatible` \| `demo` | Auto-detected or `demo` |
 | `LLM_MODEL` | Optional default model override | Provider default |
 | `SCAVENGER_AGY_BIN` | Optional path override to the local `agy` CLI binary | Auto-detected on `PATH` / `~/.local/bin/agy` |
@@ -114,7 +114,7 @@ cp .env.example .env
 | `OPENAI_COMPATIBLE_BASE_URL` | Base URL for Ollama / LM Studio / OpenRouter / vLLM | `http://localhost:11434/v1` |
 | `OPENAI_COMPATIBLE_API_KEY` | Optional API key for OpenAI-compatible servers | — |
 | `IMAGE_GEN_ENABLED` | Enable concept illustrations (`true` \| `false`) | `true` |
-| `VISUAL_USE_ACTIVE_MODEL` | Use active LLM provider for multimodal / bespoke SVG concept visuals (`true` \| `false`) | `true` |
+| `VISUAL_USE_ACTIVE_MODEL` | Use active LLM provider for Tier 1 multimodal / Tier 2 bespoke SVG concept visuals (`true` \| `false`) | `true` |
 | `GEMINI_IMAGE_MODEL` | Gemini Imagen model ID | `imagen-3.0-generate-002` |
 | `OPENAI_IMAGE_MODEL` | OpenAI Images model ID | `gpt-image-1` |
 | `SCAVENGER_CONFIG_PATH` | Override path for local persistent settings file | `~/.scavenger/config.json` |
@@ -206,17 +206,27 @@ flowchart LR
 ```
 
 ```text
+infra.agent.yaml                   # Shared scale-to-zero gateway manifest
+scripts/
+└── start.sh                       # Dev / prod / infra launcher with port & Node checks
 src/
 ├── shared/
-│   └── types.ts                   # Shared domain, knowledge map, session, visual & settings types
+│   ├── types.ts                   # Shared domain, provider, knowledge map, session & visual types
+│   ├── language.ts                # Single source of truth for file-extension language metadata
+│   └── svgSanitizer.ts            # Canonical allowlist SVG sanitizer shared by server & client
 ├── server/
-│   ├── index.ts                   # Hono entrypoint, /api/health & static production serving
+│   ├── index.ts                   # Hono entrypoint, /api/health, graceful shutdown & static serving
+│   ├── health.ts                  # Shared HealthInfo snapshot builder
 │   ├── config.ts                  # Provider-agnostic Vercel AI SDK model resolver
+│   ├── agyAuth.ts                 # Antigravity (agy) CLI binary detection, login & live model list
+│   ├── agyLanguageModel.ts        # LanguageModelV4 adapter over isolated `agy` stream-json workers
 │   ├── copilotAuth.ts             # GitHub Copilot token discovery, Device Flow & live model list
 │   ├── settingsStore.ts           # Persistent local config store (~/.scavenger/config.json)
+│   ├── persistence/
+│   │   └── privateStore.ts        # Atomic 0600 JSON writes, .gitignore guard & Vitest isolation
 │   ├── guardrails/
-│   │   ├── pathGuard.ts           # Canonical realpath repo confinement & symlink defense
-│   │   └── gitGuard.ts            # Lock-free, shell-free read-only git allowlist
+│   │   ├── pathGuard.ts           # Canonical realpath repo confinement (.git & .scavenger blocked)
+│   │   └── gitGuard.ts            # Lock-free, shell-free read-only git allowlist & flag guard
 │   ├── knowledge/
 │   │   ├── staticIndexer.ts       # Fast read-only AST/regex symbol, import & entrypoint indexer
 │   │   ├── scannerAgent.ts        # Hybrid static + LLM repository knowledge map synthesizer
@@ -228,12 +238,12 @@ src/
 │   │   ├── dirBrowser.ts          # Read-only local directory browser for FileExplorerModal
 │   │   ├── rootRecon.ts           # Deterministic Stage 0 root reconnaissance
 │   │   ├── visualTools.ts         # D2 CLI renderer & 3-tier multimodal/LLM-SVG/vector concept engine
-│   │   └── agentTools.ts          # Vercel AI SDK tool suite (incl. query_knowledge_map)
+│   │   └── agentTools.ts          # Vercel AI SDK tool suite (incl. query_knowledge_map & walkthrough)
 │   ├── session/
 │   │   ├── sessionStore.ts        # Persistent session store (~/.scavenger/sessions/) & cross-session progress
 │   │   ├── learningEngine.ts      # Non-linear topic mastery, check-ins & next-step engine
 │   │   ├── stageMachine.ts        # Stage progression & depth calibration heuristics
-│   │   └── handbookGenerator.ts   # Self-contained HTML & Markdown Onboarding Handbook exporter
+│   │   └── handbookGenerator.ts   # Exportable HTML & Markdown Onboarding Handbook generator
 │   ├── agent/
 │   │   ├── pedagogy.ts            # Whiteboard Mentor 5-beat teaching framework & highlighter rules
 │   │   ├── tone.ts                # User-selected conversation tone rubrics (Kid / Newbie / Expert)
@@ -241,19 +251,24 @@ src/
 │   │   ├── orchestrator.ts        # Multi-step streaming agent loop (SSE)
 │   │   └── demoAgent.ts           # Grounded zero-key local demo responder
 │   └── routes/
+│       ├── schemas.ts             # Shared Zod schemas for providers & conversation tones
+│       ├── sse.ts                 # Serialized SSE stream helper with abort & flush guarantees
 │       ├── sessions.ts            # Session CRUD, SSE scan init, knowledge graph, code/git peek & handbook export
 │       ├── chat.ts                # POST /api/sessions/:id/chat (SSE)
 │       ├── fs.ts                  # GET /api/fs/browse
-│       ├── settings.ts            # Settings CRUD, connection test & Copilot Device Flow routes
+│       ├── settings.ts            # Settings CRUD, connection test, agy & Copilot auth routes
 │       └── visuals.ts             # POST /api/render/d2
 └── client/
     ├── App.tsx                    # Minimalist chat shell, session restoration & SSE consumer
-    ├── api/client.ts              # Typed REST & SSE API client
+    ├── api/
+    │   ├── client.ts              # Typed REST & SSE API client (shared JSON error resilience)
+    │   └── sse.ts                 # Shared client SSE frame parser (`consumeSSEStream`)
     ├── utils/
     │   ├── citationParser.ts      # Grounded file path, line range, symbol & git commit citation parser
+    │   ├── codeSyntaxHighlight.ts # Lightweight syntax tokenizer for inline code blocks & Code Peek
     │   ├── graphLayout.ts         # Deterministic layered DAG layout, blast radius & flow highlighter
     │   ├── highlightMarkdown.ts   # Transforms ==highlight== syntax into realistic marker callouts
-    │   ├── mermaidTheme.ts        # Light/Dark Mermaid v12 theme, lightbox SVG prep & PNG/SVG export
+    │   ├── mermaidTheme.ts        # Light/Dark Mermaid v12 theme, safe XML lightbox prep & PNG/SVG export
     │   ├── theme.ts               # Persistent Light/Dark theme state & DOM attribute sync
     │   └── tone.ts                # Last-used conversation tone preference (localStorage)
     ├── styles/index.css           # Gemini-inspired design system with variable font typography
@@ -270,9 +285,12 @@ src/
         ├── ThemeToggleButton.tsx  # 1-click Light / Dark mode toggle button
         ├── ChatMessageList.tsx    # Reading-first prose stream with scroll-down cue & inline visuals
         ├── LessonFooter.tsx       # Inline Quick Check card & clickable Next Steps cards
-        ├── MarkdownRenderer.tsx   # Markdown renderer with yellow highlights, citation chips & DiagramCard
+        ├── MarkdownRenderer.tsx   # Markdown renderer with yellow highlights, citation chips & visual slots
+        ├── SelectionAskPopover.tsx # Highlight-text floating "Ask Scavenger" popover
+        ├── SafeSvg.tsx            # Single auditable sanitized inline SVG mount component
         ├── DiagramCard.tsx        # Mermaid/D2 studio card with Clean/Sketch toggle & export
         ├── ConceptVisualCard.tsx  # Multimodal artwork, bespoke LLM SVG or vector concept card
+        ├── WalkthroughCard.tsx    # Interactive step-by-step code walkthrough card
         ├── VisualLightbox.tsx     # Shared interactive zoom & drag-to-pan fullscreen lightbox
         ├── ToolActivityPill.tsx   # Collapsible grounded read-only inspection summary with clickable peek rows
         └── Composer.tsx           # Floating pill composer with live phased progress banner & nudges
@@ -285,24 +303,28 @@ src/
 | Script | Description |
 | --- | --- |
 | `pnpm dev` | Run backend (`tsx watch`, port `3001`) and frontend (`vite`, port `5173`) concurrently |
-| `pnpm test` | Run all 17 Vitest suites (80 tests) |
-| `pnpm typecheck` | Run TypeScript typechecking (`tsc --noEmit`) |
+| `pnpm run check` | Full verification gate: Biome lint + 3-way TypeScript typecheck + Vitest + production build + shell check |
+| `pnpm run lint` | Run Biome static analysis across `src/` and `tests/` |
+| `pnpm test` | Run the full isolated Vitest suite |
+| `pnpm typecheck` | Typecheck root, client (DOM-only), and server (Node-only) TypeScript configs |
 | `pnpm build` | Build production client (`dist/client`) and server (`dist/server`) |
 | `pnpm start` | Run the compiled production server |
 
 ### Test Coverage (`tests/`)
 
+- `architectureGuardrails.test.ts` — Mechanically enforces `node:fs`/`child_process` allowlists, client/server isolation, ESM `.js` conventions, single `SafeSvg` HTML injection boundary, SSOT enums, and `.env.example` parity.
 - `pathGuard.test.ts` — Blocks `../` traversal, external absolute paths, null bytes, `.git/` and `.scavenger/` direct reads, and symlink escapes.
-- `gitGuard.test.ts` — Enforces read-only git allowlists and rejects mutating subcommands and dangerous flags.
+- `gitGuard.test.ts` — Enforces read-only git allowlists and rejects mutating subcommands, external file-reading escape flags (`--no-index`, `-O`, `--exclude-from`, `--contents`), and bundled short flags.
 - `fsAndGitTools.test.ts` — Proves zero repository mutations (`git status --porcelain` clean, `HEAD` unchanged, no `.git/index.lock`).
 - `dirBrowser.test.ts` — Verifies read-only directory browsing, `.git` repo/worktree detection, hidden folders, symlinks, breadcrumbs, fallback, and HTTP error codes.
 - `knowledgeScanner.test.ts` — Verifies static symbol/import indexing, architecture synthesis, persistent knowledge storage (`0600` + `.gitignore`), `git pull` incremental refresh, and `query_knowledge_map`.
 - `sessionPersistence.test.ts` — Verifies disk persistence (`~/.scavenger/sessions/`), session restoration, deletion, cross-session mastery aggregation, and left toolbar controls.
 - `settingsStore.test.ts` — Verifies masked key responses, `0600` local config persistence, `.env` override/fallback, GitHub Copilot auth/domain configuration, and connection testing.
-- `visualFallback.test.ts` — Verifies the 3-tier concept visual pipeline (native multimodal image output, bespoke active-LLM SVG generation & sanitization, and deterministic `pipeline`/`hub`/`layers` vector fallback) plus D2 graceful degradation.
-- `highlightMarkdown.test.ts` — Verifies `==key idea==` yellow highlighter transformation, bold normalization inside highlights, and code fence/inline code protection.
-- `composerProgress.test.ts` — Verifies live composer status banner phases, elapsed timer formatting, and read-only tool activity pills while waiting for model responses.
-- `chatScrollCue.test.ts` — Verifies reading-first streaming behavior (no forced auto-scroll during token streaming) and the floating scroll-down arrow indicator.
-- `themeToggle.test.ts` — Verifies Light/Dark theme persistence, `data-theme` attribute synchronization, and dark-aware Mermaid diagram palettes.
-- `rootRecon.test.ts` — Verifies Stage 0 root reconnaissance on git and non-git directories.
-- `stageMachine.test.ts`, `learningEngine.test.ts`, `pedagogy.test.ts`, `chatStream.test.ts` — Verify non-linear mastery progression, Whiteboard Mentor pedagogy, SSE flushing, and grounded Demo Mode end-to-end.
+- `agyProvider.test.ts` — Verifies `agy` CLI discovery, live model listing, streaming tool-call parsing, worker reuse, and immediate shutdown disposal.
+- `orchestratorStreamErrors.test.ts` — Verifies SSE error propagation, orphaned user message rollback, concurrent turn serialization, and tool-only synthesis recovery.
+- `apiClient.test.ts` — Verifies client JSON/SSE framing contracts, non-JSON gateway error resilience (`502` HTML), `AbortSignal` forwarding, and route validation edge cases.
+- `infraIntegration.test.ts` — Verifies loopback binding, CORS origin allowlisting, and `infra.agent.yaml` gateway integration.
+- `visualFallback.test.ts` — Verifies the 3-tier concept visual pipeline, D2 graceful degradation, and canonical SVG XSS sanitization (including handbook HTML export).
+- `onboardingEnhancements.test.ts`, `walkthroughTool.test.ts` — Verify Code Peek, Architecture Graph layout/blast-radius, interactive walkthrough grounding, and HTML/Markdown handbook export.
+- `highlightMarkdown.test.ts`, `composerProgress.test.ts`, `chatScrollCue.test.ts`, `themeToggle.test.ts` — Verify marker callouts, composer progress banner, reading-first scroll cue, and Light/Dark theme sync.
+- `rootRecon.test.ts`, `stageMachine.test.ts`, `learningEngine.test.ts`, `pedagogy.test.ts`, `chatStream.test.ts` — Verify Stage 0 root recon, non-linear mastery progression, Whiteboard Mentor pedagogy, SSE flushing, and grounded Demo Mode end-to-end.

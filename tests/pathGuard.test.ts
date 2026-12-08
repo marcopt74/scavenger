@@ -20,9 +20,13 @@ describe('pathGuard (strict read-only filesystem confinement)', () => {
 
     await fs.mkdir(path.join(repoRoot, 'src', 'nested'), { recursive: true });
     await fs.mkdir(path.join(repoRoot, '.git'), { recursive: true });
+    await fs.mkdir(path.join(repoRoot, '.scavenger'), { recursive: true });
+    await fs.mkdir(path.join(repoRoot, '.scavenger-knowledge'), { recursive: true });
     await fs.writeFile(path.join(repoRoot, 'README.md'), '# Sample Repo\n');
     await fs.writeFile(path.join(repoRoot, 'src', 'nested', 'index.ts'), 'export const x = 1;\n');
     await fs.writeFile(path.join(repoRoot, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    await fs.writeFile(path.join(repoRoot, '.scavenger', 'config.json'), '{"secret":"no"}\n');
+    await fs.writeFile(path.join(repoRoot, '.scavenger-knowledge', 'map.json'), '{}\n');
     await fs.writeFile(outsideFile, 'TOP_SECRET_OUTSIDE_REPO\n');
 
     // Create a symlink inside the repo that attempts to escape outside the repo boundary
@@ -76,12 +80,20 @@ describe('pathGuard (strict read-only filesystem confinement)', () => {
     });
   });
 
-  it('blocks null bytes and direct .git internal reads', async () => {
+  it('blocks null bytes and direct .git and .scavenger internal reads', async () => {
     await expect(resolveSafeRepoPath(repoRoot, 'README.md\0.txt')).rejects.toMatchObject({
       code: 'NULL_BYTE_PATH',
     });
     await expect(resolveSafeRepoPath(repoRoot, '.git/HEAD')).rejects.toMatchObject({
       code: 'DOT_GIT_BLOCKED',
+    });
+    await expect(resolveSafeRepoPath(repoRoot, '.scavenger/config.json')).rejects.toMatchObject({
+      code: 'INTERNAL_DIR_BLOCKED',
+    });
+    await expect(
+      resolveSafeRepoPath(repoRoot, '.scavenger-knowledge/map.json')
+    ).rejects.toMatchObject({
+      code: 'INTERNAL_DIR_BLOCKED',
     });
   });
 });

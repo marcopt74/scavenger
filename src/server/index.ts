@@ -6,6 +6,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { warmAgyStatusCheck } from './agyAuth.js';
+import { disposeAllAgyWorkers } from './agyLanguageModel.js';
 import { getDefaultProviderSelection } from './config.js';
 import { buildHealthSnapshot } from './health.js';
 import { stopAllGitWatchers } from './knowledge/gitWatcher.js';
@@ -91,8 +92,9 @@ if (isDirectExecution) {
     console.log(`[scavenger] Received ${signal}, shutting down gracefully...`);
     try {
       stopAllGitWatchers();
+      disposeAllAgyWorkers(true);
     } catch {
-      // Ignore watcher cleanup errors during shutdown
+      // Ignore cleanup errors during shutdown
     }
     server.close(() => {
       process.exit(0);

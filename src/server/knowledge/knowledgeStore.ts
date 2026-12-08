@@ -1,13 +1,16 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type {
   KnowledgeBaseStatus,
   KnowledgeRefreshTrigger,
   RepoKnowledgeMap,
 } from '../../shared/types.js';
-import { ensurePrivateDirSync, writePrivateJsonAtomicSync } from '../persistence/privateStore.js';
+import {
+  ensurePrivateDirSync,
+  resolvePrivateStorePath,
+  writePrivateJsonAtomicSync,
+} from '../persistence/privateStore.js';
 
 const memoryCache = new Map<string, RepoKnowledgeMap>();
 
@@ -21,11 +24,7 @@ const KNOWLEDGE_DIR_GITIGNORE_HEADER = [
  * Defaults to ~/.scavenger/knowledge (outside any target repository).
  */
 export function getKnowledgeDirPath(): string {
-  const custom = process.env.SCAVENGER_KNOWLEDGE_DIR?.trim();
-  if (custom) {
-    return path.resolve(custom);
-  }
-  return path.join(os.homedir(), '.scavenger', 'knowledge');
+  return resolvePrivateStorePath('SCAVENGER_KNOWLEDGE_DIR', 'knowledge');
 }
 
 /**

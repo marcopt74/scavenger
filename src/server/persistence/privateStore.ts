@@ -1,6 +1,27 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+
+/**
+ * Resolves a private local Scavenger storage path (under `~/.scavenger/` by default),
+ * with automatic isolation under `os.tmpdir()` during Vitest runs so tests never
+ * pollute the user's home directory or read real host credentials.
+ */
+export function resolvePrivateStorePath(
+  envVarName: string,
+  defaultSubpath: string,
+  vitestSubpath: string = defaultSubpath
+): string {
+  const custom = process.env[envVarName]?.trim();
+  if (custom) {
+    return path.resolve(custom);
+  }
+  if (process.env.VITEST) {
+    return path.join(os.tmpdir(), `scavenger-vitest-${process.pid}`, vitestSubpath);
+  }
+  return path.join(os.homedir(), '.scavenger', defaultSubpath);
+}
 
 function bestEffortChmod(targetPath: string, mode: number): void {
   try {

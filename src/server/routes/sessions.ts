@@ -1,10 +1,9 @@
-import path from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { inferLanguageId } from '../../shared/language.js';
 import type {
   CodePeekFileResponse,
   CodePeekGitResponse,
-  CodePeekLine,
   ConversationTone,
   ExplanationStyle,
   HandbookExportFormat,
@@ -293,69 +292,6 @@ sessionsRouter.post('/:id/knowledge/refresh', async (c) => {
   }
 });
 
-function parseNumberedSliceLines(
-  content: string,
-  startLine: number,
-  isBinary: boolean
-): CodePeekLine[] {
-  if (isBinary || !content) {
-    return [];
-  }
-  return content.split('\n').map((rawLine, idx) => {
-    const match = rawLine.match(/^\s*(\d+)\s\|(?:\s(.*))?$/);
-    if (match) {
-      return {
-        lineNumber: Number.parseInt(match[1], 10),
-        text: match[2] ?? '',
-      };
-    }
-    return {
-      lineNumber: startLine + idx,
-      text: rawLine,
-    };
-  });
-}
-
-function inferLanguageFromPath(filePath: string, indexedLanguage?: string): string {
-  if (indexedLanguage && indexedLanguage.trim()) {
-    return indexedLanguage;
-  }
-  const ext = path.extname(filePath).toLowerCase();
-  switch (ext) {
-    case '.ts':
-    case '.tsx':
-      return 'typescript';
-    case '.js':
-    case '.jsx':
-    case '.mjs':
-    case '.cjs':
-      return 'javascript';
-    case '.py':
-      return 'python';
-    case '.go':
-      return 'go';
-    case '.rs':
-      return 'rust';
-    case '.json':
-      return 'json';
-    case '.md':
-    case '.mdx':
-      return 'markdown';
-    case '.css':
-    case '.scss':
-      return 'css';
-    case '.html':
-      return 'html';
-    case '.yml':
-    case '.yaml':
-      return 'yaml';
-    case '.sh':
-      return 'shell';
-    default:
-      return 'text';
-  }
-}
-
 sessionsRouter.get('/:id/peek/file', async (c) => {
   const session = getSession(c.req.param('id'));
   if (!session) {
@@ -383,7 +319,7 @@ sessionsRouter.get('/:id/peek/file', async (c) => {
     session.observedFiles.add(slice.path);
     saveSession(session);
 
-    const lines = parseNumberedSliceLines(slice.content, slice.startLine, slice.isBinary);
+    const lines = slice.lines;
     const fileEntry = session.knowledgeMap?.files.find((f) => f.path === slice.path);
     const moduleEntry = session.knowledgeMap?.modules.find(
       (m) => m.id === fileEntry?.moduleId
@@ -398,7 +334,7 @@ sessionsRouter.get('/:id/peek/file', async (c) => {
 
     const response: CodePeekFileResponse = {
       path: slice.path,
-      language: inferLanguageFromPath(slice.path, fileEntry?.language),
+      language: inferLanguageId(slice.path, fileEntry?.language),
       startLine: slice.startLine,
       endLine: slice.endLine,
       totalLines: slice.totalLines,
@@ -592,7 +528,10 @@ sessionsRouter.get('/:id/export', async (c) => {
   }
 
   const rawFormat = (c.req.query('format') ?? 'html').trim().toLowerCase();
-  const format: HandbookExportFormat = rawFormat === 'md' ? 'md' : 'html';
+  if (rawFormat !== 'html' && rawFormat !== 'md') {
+    return c.json({ error: `Unsupported export format "${rawFormat}". Allowed: html, md.` }, 400);
+  }
+  const format: HandbookExportFormat = rawFormat;
 
   try {
     const { generateSessionHandbook } = await import('../session/handbookGenerator.js');

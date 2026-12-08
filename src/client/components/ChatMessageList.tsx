@@ -113,18 +113,13 @@ export function ChatMessageList({
     }
   }, [onVisibleTopicChange]);
 
+  const scrollCueTrigger = `${messages.length}:${streamingText.length}:${streamingVisuals.length}:${streamingActivities.length}:${isStreaming ? 1 : 0}:${activeTopicTitle ?? ''}`;
+
   useEffect(() => {
-    updateScrollCue();
-  }, [
-    updateScrollCue,
-    messages.length,
-    streamingText,
-    streamingVisuals.length,
-    streamingActivities.length,
-    isStreaming,
-    activeTopicTitle,
-    messages,
-  ]);
+    if (scrollCueTrigger.length > 0) {
+      updateScrollCue();
+    }
+  }, [updateScrollCue, scrollCueTrigger]);
 
   useEffect(() => {
     const scrollEl = scrollContainerRef.current;

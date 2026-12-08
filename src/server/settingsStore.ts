@@ -1,6 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import {
   isProviderId,
   REAL_PROVIDER_IDS,
@@ -15,7 +13,7 @@ import {
 import { getAgyReadinessSync, resetAgyCaches } from './agyAuth.js';
 import { disposeAllAgyWorkers } from './agyLanguageModel.js';
 import { discoverLocalCopilotToken, resetCopilotCaches } from './copilotAuth.js';
-import { writePrivateJsonAtomicSync } from './persistence/privateStore.js';
+import { resolvePrivateStorePath, writePrivateJsonAtomicSync } from './persistence/privateStore.js';
 
 export const DEFAULT_MODELS: Record<ProviderId, string> = {
   agy: 'gemini-4-neon-high',
@@ -64,11 +62,7 @@ let cachedPath: string | null = null;
 let cachedData: StoredSettingsFile | null = null;
 
 export function getSettingsFilePath(): string {
-  const custom = process.env.SCAVENGER_CONFIG_PATH?.trim();
-  if (custom) {
-    return path.resolve(custom);
-  }
-  return path.join(os.homedir(), '.scavenger', 'config.json');
+  return resolvePrivateStorePath('SCAVENGER_CONFIG_PATH', 'config.json');
 }
 
 export function resetSettingsCache(): void {
