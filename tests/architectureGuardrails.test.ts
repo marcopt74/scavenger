@@ -38,7 +38,7 @@ const ALLOWED_FS_MODULES = new Set([
   'src/server/tools/dirBrowser.ts',
   'src/server/tools/rootRecon.ts',
   'src/server/knowledge/staticIndexer.ts',
-  'src/server/storage/localStore.ts',
+  'src/server/persistence/privateStore.ts',
   'src/server/settingsStore.ts',
   'src/server/knowledge/knowledgeStore.ts',
   'src/server/session/sessionStore.ts',
@@ -254,7 +254,7 @@ describe('Architectural & Anti-Slop Guardrails (Layer 1 & Layer 2 Invariants)', 
       const content = fs.readFileSync(file, 'utf8');
       const patterns = [
         /process\.env\.([A-Z][A-Z0-9_]+)/g,
-        /resolveLocalStorePath\(\s*['"]([A-Z][A-Z0-9_]+)['"]/g,
+        /resolvePrivateStorePath\(\s*['"]([A-Z][A-Z0-9_]+)['"]/g,
       ];
       for (const re of patterns) {
         let match: RegExpExecArray | null = null;

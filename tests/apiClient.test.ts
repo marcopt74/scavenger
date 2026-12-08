@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  consumeSseStream,
   fetchHealth,
   fetchJsonSafe,
   renderD2Diagram,
   streamChatTurn,
   streamSessionInit,
 } from '../src/client/api/client.js';
+import { consumeSSEStream } from '../src/client/api/sse.js';
 import { createApp } from '../src/server/index.js';
 import type { SSEEvent, ScanSSEEvent } from '../src/shared/types.js';
 
@@ -53,7 +53,7 @@ describe('Client API contracts & HTTP route edge validation', () => {
       'data: {"type":"done","value":2}',
     ]);
 
-    await consumeSseStream<{ type: string; value?: number }>(body, (ev) => received.push(ev));
+    await consumeSSEStream<{ type: string; value?: number }>(body, (ev) => received.push(ev));
     expect(received).toEqual([
       { type: 'tick', value: 1 },
       { type: 'done', value: 2 },

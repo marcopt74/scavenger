@@ -1,19 +1,14 @@
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import { PROVIDER_IDS, type ProviderSelection, type SSEEvent } from '../../shared/types.js';
+import type { ProviderSelection, SSEEvent } from '../../shared/types.js';
 import { runOnboardingTurn } from '../agent/orchestrator.js';
 import { getSession } from '../session/sessionStore.js';
+import { providerSelectionSchema } from './schemas.js';
+import { streamSerializedSSE } from './sse.js';
 
 const chatBodySchema = z.object({
   message: z.string().min(1, 'Message cannot be empty.').max(8000),
-  provider: z
-    .object({
-      provider: z.enum(PROVIDER_IDS),
-      model: z.string().optional(),
-      baseUrl: z.string().optional(),
-    })
-    .optional(),
+  provider: providerSelectionSchema,
 });
 
 export const chatRouter = new Hono();
@@ -36,40 +31,17 @@ chatRouter.post('/:id/chat', async (c) => {
     return c.json({ error: parsed.error.issues[0]?.message || 'Invalid chat request.' }, 400);
   }
 
-  return streamSSE(c, async (stream) => {
-    const abortController = new AbortController();
-    stream.onAbort(() => {
-      abortController.abort();
-    });
-
-    let writeQueue: Promise<void> = Promise.resolve();
-
-    const emit = (event: SSEEvent) => {
-      writeQueue = writeQueue
-        .then(() =>
-          stream.writeSSE({
-            event: event.type,
-            data: JSON.stringify(event),
-          })
-        )
-        .catch(() => {
-          // Client disconnected
-        });
-    };
-
+  return streamSerializedSSE<SSEEvent>(c, async ({ emit, abortSignal }) => {
     try {
       await runOnboardingTurn(
         session,
         parsed.data.message,
         emit,
         parsed.data.provider as ProviderSelection | undefined,
-        { abortSignal: abortController.signal }
+        { abortSignal }
       );
     } catch {
       // Error event already emitted by orchestrator
-    } finally {
-      // Ensure every queued SSE frame (including final `done` / `error`) flushes before closing
-      await writeQueue;
     }
   });
 });

@@ -18,8 +18,13 @@
     "format:check": "biome format src tests vite.config.ts vitest.config.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "check:readonly-writes": "node scripts/check-readonly-writes.mjs",
+    "check:streaming": "node scripts/check-streaming.mjs",
+    "check:contributing": "node scripts/check-contributing.mjs",
+    "check:no-fake-eslint": "node scripts/check-no-fake-eslint.mjs",
+    "check:single-source": "node scripts/check-single-source.mjs",
     "check:shell": "bash -n scripts/start.sh",
-    "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build && pnpm run check:shell"
+    "check": "pnpm run lint && pnpm run typecheck && pnpm run check:readonly-writes && pnpm run check:streaming && pnpm run check:contributing && pnpm run check:no-fake-eslint && pnpm run check:single-source && pnpm test && pnpm run build && pnpm run check:shell"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.107",

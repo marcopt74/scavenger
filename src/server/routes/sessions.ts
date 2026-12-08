@@ -1,22 +1,19 @@
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { inferLanguageId } from '../../shared/language.js';
-import {
-  CONVERSATION_TONES,
-  PROVIDER_IDS,
-  type CodePeekFileResponse,
-  type CodePeekGitResponse,
-  type ConversationTone,
-  type ExplanationStyle,
-  type HandbookExportFormat,
-  type KnowledgeGraphModuleNode,
-  type KnowledgeGraphResponse,
-  type OnboardingStage,
-  type ProviderSelection,
-  type ScanSSEEvent,
-  type TopicMastery,
-  type UserLevel,
+import type {
+  CodePeekFileResponse,
+  CodePeekGitResponse,
+  ConversationTone,
+  ExplanationStyle,
+  HandbookExportFormat,
+  KnowledgeGraphModuleNode,
+  KnowledgeGraphResponse,
+  OnboardingStage,
+  ProviderSelection,
+  ScanSSEEvent,
+  TopicMastery,
+  UserLevel,
 } from '../../shared/types.js';
 import { disposeAgySessionWorker } from '../agyLanguageModel.js';
 import {
@@ -40,20 +37,12 @@ import {
 } from '../session/sessionStore.js';
 import { readFileSlice } from '../tools/fsTools.js';
 import { gitInspect } from '../tools/gitTools.js';
-
-const providerSchema = z
-  .object({
-    provider: z.enum(PROVIDER_IDS),
-    model: z.string().optional(),
-    baseUrl: z.string().optional(),
-  })
-  .optional();
-
-const toneSchema = z.enum(CONVERSATION_TONES).optional();
+import { providerSelectionSchema, toneSchema } from './schemas.js';
+import { streamSerializedSSE } from './sse.js';
 
 const createSessionSchema = z.object({
   repoPath: z.string().min(1, 'Repository path is required.'),
-  provider: providerSchema,
+  provider: providerSelectionSchema,
   forceFullScan: z.boolean().optional(),
   startFresh: z.boolean().optional(),
   tone: toneSchema,
@@ -65,7 +54,7 @@ const patchSessionSchema = z.object({
     .enum(['balanced', 'visual-first', 'example-driven', 'architecture-first'])
     .optional(),
   currentStage: z.number().int().min(0).max(4).optional(),
-  provider: providerSchema,
+  provider: providerSelectionSchema,
   tone: toneSchema,
 });
 
@@ -139,21 +128,7 @@ sessionsRouter.post('/stream-init', async (c) => {
     return c.json({ error: message }, 400);
   }
 
-  return streamSSE(c, async (stream) => {
-    let writeQueue: Promise<void> = Promise.resolve();
-    const emit = (event: ScanSSEEvent) => {
-      writeQueue = writeQueue
-        .then(() =>
-          stream.writeSSE({
-            event: event.type,
-            data: JSON.stringify(event),
-          })
-        )
-        .catch(() => {
-          // Client disconnected
-        });
-    };
-
+  return streamSerializedSSE<ScanSSEEvent>(c, async ({ emit }) => {
     try {
       const provider = parsed.data.provider as ProviderSelection | undefined;
       const scanned = await scanOrRefreshRepoKnowledge(parsed.data.repoPath, {
@@ -190,8 +165,6 @@ sessionsRouter.post('/stream-init', async (c) => {
         type: 'scan-error',
         error: message,
       });
-    } finally {
-      await writeQueue;
     }
   });
 });

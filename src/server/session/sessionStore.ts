@@ -32,9 +32,10 @@ import { getDefaultProviderSelection } from '../config.js';
 import { loadKnowledgeMap, toKnowledgeBaseStatus } from '../knowledge/knowledgeStore.js';
 import {
   ensurePrivateDirSync,
-  resolveLocalStorePath,
-  writeJsonAtomicSync,
-} from '../storage/localStore.js';
+  removePrivateFileSync,
+  resolvePrivateStorePath,
+  writePrivateJsonAtomicSync,
+} from '../persistence/privateStore.js';
 import {
   cloneLearningState,
   createInitialLearningState,
@@ -95,12 +96,9 @@ const MASTERY_POINTS: Record<TopicMastery, number> = {
   solid: 100,
 };
 
-const SESSIONS_DIR_GITIGNORE_CONTENT = [
+const SESSIONS_DIR_GITIGNORE_HEADER = [
   '# Scavenger local onboarding session store',
   '# Auto-generated to guarantee session files are NEVER committed or pushed to Git.',
-  '*',
-  '!.gitignore',
-  '',
 ].join('\n');
 
 const sessions = new Map<string, InternalSession>();
@@ -111,11 +109,11 @@ let hydratedDirPath: string | null = null;
  * Defaults to ~/.scavenger/sessions (outside any target repository).
  */
 export function getSessionsDirPath(): string {
-  return resolveLocalStorePath('SCAVENGER_SESSIONS_DIR', 'sessions');
+  return resolvePrivateStorePath('SCAVENGER_SESSIONS_DIR', 'sessions');
 }
 
 export function ensureSessionsDirSync(): string {
-  return ensurePrivateDirSync(getSessionsDirPath(), SESSIONS_DIR_GITIGNORE_CONTENT);
+  return ensurePrivateDirSync(getSessionsDirPath(), SESSIONS_DIR_GITIGNORE_HEADER);
 }
 
 function getSessionFilePath(sessionId: string): string {
@@ -228,9 +226,9 @@ export function saveSession(session: InternalSession): string {
     updatedAt: session.updatedAt,
   };
 
-  writeJsonAtomicSync(filePath, payload, {
-    tmpPrefix: '.sess',
-    gitignoreContent: SESSIONS_DIR_GITIGNORE_CONTENT,
+  writePrivateJsonAtomicSync(filePath, payload, {
+    tmpPrefix: 'sess',
+    gitignoreHeader: SESSIONS_DIR_GITIGNORE_HEADER,
   });
 
   sessions.set(session.id, session);
@@ -514,16 +512,8 @@ export function getSession(id: string): InternalSession | undefined {
 export function deleteSession(id: string): boolean {
   hydrateSessionsFromDisk();
   const existed = sessions.delete(id);
-  const filePath = getSessionFilePath(id);
-  try {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-      return true;
-    }
-  } catch {
-    // Ignore
-  }
-  return existed;
+  const removed = removePrivateFileSync(getSessionFilePath(id));
+  return removed || existed;
 }
 
 export function updateSessionKnowledge(

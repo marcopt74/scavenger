@@ -8,18 +8,15 @@ import type {
 } from '../../shared/types.js';
 import {
   ensurePrivateDirSync,
-  resolveLocalStorePath,
-  writeJsonAtomicSync,
-} from '../storage/localStore.js';
+  resolvePrivateStorePath,
+  writePrivateJsonAtomicSync,
+} from '../persistence/privateStore.js';
 
 const memoryCache = new Map<string, RepoKnowledgeMap>();
 
-const KNOWLEDGE_DIR_GITIGNORE_CONTENT = [
+const KNOWLEDGE_DIR_GITIGNORE_HEADER = [
   '# Scavenger local repository knowledge cache',
   '# Auto-generated to guarantee knowledge files are NEVER committed or pushed to Git.',
-  '*',
-  '!.gitignore',
-  '',
 ].join('\n');
 
 /**
@@ -27,7 +24,7 @@ const KNOWLEDGE_DIR_GITIGNORE_CONTENT = [
  * Defaults to ~/.scavenger/knowledge (outside any target repository).
  */
 export function getKnowledgeDirPath(): string {
-  return resolveLocalStorePath('SCAVENGER_KNOWLEDGE_DIR', 'knowledge');
+  return resolvePrivateStorePath('SCAVENGER_KNOWLEDGE_DIR', 'knowledge');
 }
 
 /**
@@ -35,7 +32,7 @@ export function getKnowledgeDirPath(): string {
  * a self-contained `.gitignore` (`*`) so knowledge folders can NEVER be committed or pushed.
  */
 export function ensureKnowledgeDirSync(): string {
-  return ensurePrivateDirSync(getKnowledgeDirPath(), KNOWLEDGE_DIR_GITIGNORE_CONTENT);
+  return ensurePrivateDirSync(getKnowledgeDirPath(), KNOWLEDGE_DIR_GITIGNORE_HEADER);
 }
 
 /**
@@ -85,9 +82,9 @@ export function loadKnowledgeMap(canonicalRepoPath: string): RepoKnowledgeMap | 
 export function saveKnowledgeMap(map: RepoKnowledgeMap): string {
   const normalized = path.resolve(map.repoPath);
   const filePath = getKnowledgeFilePath(normalized);
-  writeJsonAtomicSync(filePath, map, {
-    tmpPrefix: '.km',
-    gitignoreContent: KNOWLEDGE_DIR_GITIGNORE_CONTENT,
+  writePrivateJsonAtomicSync(filePath, map, {
+    tmpPrefix: 'km',
+    gitignoreHeader: KNOWLEDGE_DIR_GITIGNORE_HEADER,
   });
   memoryCache.set(normalized, map);
   return filePath;

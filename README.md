@@ -100,9 +100,9 @@ cp .env.example .env
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `HOST` | Server bind interface | `127.0.0.1` |
+| `HOST` | Backend server bind host | `127.0.0.1` |
 | `PORT` | Backend server port | `3001` |
-| `INFRA_PUBLIC_ORIGIN` | Optional explicit CORS origin when served behind a gateway (`infra.agent.yaml`) | — |
+| `INFRA_PUBLIC_ORIGIN` | Optional public origin allowed by CORS behind a gateway/proxy (`infra.agent.yaml`) | — |
 | `LLM_PROVIDER` | `agy` \| `copilot` \| `google` \| `openai` \| `anthropic` \| `openai-compatible` \| `demo` | Auto-detected or `demo` |
 | `LLM_MODEL` | Optional default model override | Provider default |
 | `SCAVENGER_AGY_BIN` | Optional path override to the local `agy` CLI binary | Auto-detected on `PATH` / `~/.local/bin/agy` |
@@ -114,7 +114,7 @@ cp .env.example .env
 | `OPENAI_COMPATIBLE_BASE_URL` | Base URL for Ollama / LM Studio / OpenRouter / vLLM | `http://localhost:11434/v1` |
 | `OPENAI_COMPATIBLE_API_KEY` | Optional API key for OpenAI-compatible servers | — |
 | `IMAGE_GEN_ENABLED` | Enable concept illustrations (`true` \| `false`) | `true` |
-| `VISUAL_USE_ACTIVE_MODEL` | Allow the active session model to generate Tier 1 images / Tier 2 SVGs (`true` \| `false`) | `true` |
+| `VISUAL_USE_ACTIVE_MODEL` | Use active LLM provider for Tier 1 multimodal / Tier 2 bespoke SVG concept visuals (`true` \| `false`) | `true` |
 | `GEMINI_IMAGE_MODEL` | Gemini Imagen model ID | `imagen-3.0-generate-002` |
 | `OPENAI_IMAGE_MODEL` | OpenAI Images model ID | `gpt-image-1` |
 | `SCAVENGER_CONFIG_PATH` | Override path for local persistent settings file | `~/.scavenger/config.json` |
@@ -222,8 +222,8 @@ src/
 │   ├── agyLanguageModel.ts        # LanguageModelV4 adapter over isolated `agy` stream-json workers
 │   ├── copilotAuth.ts             # GitHub Copilot token discovery, Device Flow & live model list
 │   ├── settingsStore.ts           # Persistent local config store (~/.scavenger/config.json)
-│   ├── storage/
-│   │   └── localStore.ts          # Atomic 0600 JSON writes, .gitignore guard & test isolation
+│   ├── persistence/
+│   │   └── privateStore.ts        # Atomic 0600 JSON writes, .gitignore guard & Vitest isolation
 │   ├── guardrails/
 │   │   ├── pathGuard.ts           # Canonical realpath repo confinement (.git & .scavenger blocked)
 │   │   └── gitGuard.ts            # Lock-free, shell-free read-only git allowlist & flag guard
@@ -251,6 +251,8 @@ src/
 │   │   ├── orchestrator.ts        # Multi-step streaming agent loop (SSE)
 │   │   └── demoAgent.ts           # Grounded zero-key local demo responder
 │   └── routes/
+│       ├── schemas.ts             # Shared Zod schemas for providers & conversation tones
+│       ├── sse.ts                 # Serialized SSE stream helper with abort & flush guarantees
 │       ├── sessions.ts            # Session CRUD, SSE scan init, knowledge graph, code/git peek & handbook export
 │       ├── chat.ts                # POST /api/sessions/:id/chat (SSE)
 │       ├── fs.ts                  # GET /api/fs/browse
@@ -258,7 +260,9 @@ src/
 │       └── visuals.ts             # POST /api/render/d2
 └── client/
     ├── App.tsx                    # Minimalist chat shell, session restoration & SSE consumer
-    ├── api/client.ts              # Typed REST & SSE API client (shared JSON & SSE helpers)
+    ├── api/
+    │   ├── client.ts              # Typed REST & SSE API client (shared JSON error resilience)
+    │   └── sse.ts                 # Shared client SSE frame parser (`consumeSSEStream`)
     ├── utils/
     │   ├── citationParser.ts      # Grounded file path, line range, symbol & git commit citation parser
     │   ├── codeSyntaxHighlight.ts # Lightweight syntax tokenizer for inline code blocks & Code Peek

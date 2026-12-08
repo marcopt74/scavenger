@@ -38,10 +38,11 @@ You **don't need an API key** to develop. With no provider configured, Scavenger
 | Script | What it does |
 | --- | --- |
 | `pnpm dev` | Run the backend (`tsx watch`) and frontend (`vite`) together |
-| `pnpm run check` | Run the full verification gate (lint, typecheck, tests, build, shell check) |
+| `pnpm run check` | Run the full verification gate (Biome lint, 3-way typecheck, convention/guardrail scripts, Vitest, build, shell check) |
 | `pnpm run lint` | Run Biome linter checks |
 | `pnpm test` | Run the isolated Vitest suite once |
 | `pnpm typecheck` | Typecheck root, client (DOM-only), and server (Node-only) configs |
+| `pnpm check:contributing` | Verify import suffixes, read-only guardrail boundaries, and env var docs |
 | `pnpm build` | Build the production client and server into `dist/` |
 | `pnpm start` | Run the compiled production server |
 
@@ -92,7 +93,7 @@ GitHub Actions runs `pnpm run check` on every push and pull request. Run the sam
 pnpm run check
 ```
 
-This single command runs Biome linting, strict client/server/root TypeScript checks, all Vitest suites (including architectural guardrail tests), the production client/server build, and shell syntax checks.
+This single command runs Biome linting, strict client/server/root TypeScript checks, all static convention/guardrail scripts (`check:readonly-writes`, `check:streaming`, `check:contributing`, `check:no-fake-eslint`, `check:single-source`), all Vitest suites (including `architectureGuardrails.test.ts`), the production client/server build, and shell syntax checks.
 
 ### 5. Commit
 
