@@ -1,3 +1,4 @@
+import { sanitizeSvg } from '../../shared/svgSanitizer.js';
 import { ONBOARDING_STAGES } from '../../shared/types.js';
 import type {
   ChatMessage,
@@ -82,13 +83,11 @@ function escapeMarkdownTableCell(value: string): string {
 }
 
 function sanitizeSvgMarkup(svg: string): string {
-  const trimmed = svg.trim();
-  if (!trimmed.startsWith('<svg') && !trimmed.startsWith('<?xml')) {
-    return `<pre><code>${escapeHtml(trimmed)}</code></pre>`;
+  const sanitized = sanitizeSvg(svg, { allowSafeHtmlLabels: false });
+  if (!sanitized) {
+    return `<pre><code>${escapeHtml(svg.trim())}</code></pre>`;
   }
-  return trimmed
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '');
+  return sanitized;
 }
 
 function normalizeModules(session: InternalSession): NormalizedModuleEntry[] {

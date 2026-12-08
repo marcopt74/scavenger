@@ -6,15 +6,20 @@
   "description": "Read-only Repository Onboarding Agent with a minimalist Gemini-inspired chat interface",
   "license": "Apache-2.0",
   "scripts": {
-    "dev": "concurrently -n server,client -c cyan,magenta \"npm run dev:server\" \"npm run dev:client\"",
+    "dev": "concurrently -n server,client -c cyan,magenta \"pnpm run dev:server\" \"pnpm run dev:client\"",
     "dev:server": "tsx watch src/server/index.ts",
     "dev:client": "vite",
-    "build": "npm run build:client && npm run build:server",
+    "build": "pnpm run build:client && pnpm run build:server",
     "build:client": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist/server/server/index.js",
+    "lint": "biome lint src tests vite.config.ts vitest.config.ts",
+    "lint:fix": "biome lint --write src tests vite.config.ts vitest.config.ts",
+    "format:check": "biome format src tests vite.config.ts vitest.config.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "check:shell": "bash -n scripts/start.sh",
+    "check": "pnpm run lint && pnpm run typecheck && pnpm test && pnpm run build && pnpm run check:shell"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.107",
@@ -34,6 +39,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -43,10 +49,5 @@
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
   }
 }

@@ -1,12 +1,16 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import type {
   KnowledgeBaseStatus,
   KnowledgeRefreshTrigger,
   RepoKnowledgeMap,
 } from '../../shared/types.js';
+import {
+  ensurePrivateDirSync,
+  resolveLocalStorePath,
+  writeJsonAtomicSync,
+} from '../storage/localStore.js';
 
 const memoryCache = new Map<string, RepoKnowledgeMap>();
 
@@ -23,11 +27,7 @@ const KNOWLEDGE_DIR_GITIGNORE_CONTENT = [
  * Defaults to ~/.scavenger/knowledge (outside any target repository).
  */
 export function getKnowledgeDirPath(): string {
-  const custom = process.env.SCAVENGER_KNOWLEDGE_DIR?.trim();
-  if (custom) {
-    return path.resolve(custom);
-  }
-  return path.join(os.homedir(), '.scavenger', 'knowledge');
+  return resolveLocalStorePath('SCAVENGER_KNOWLEDGE_DIR', 'knowledge');
 }
 
 /**
@@ -35,28 +35,7 @@ export function getKnowledgeDirPath(): string {
  * a self-contained `.gitignore` (`*`) so knowledge folders can NEVER be committed or pushed.
  */
 export function ensureKnowledgeDirSync(): string {
-  const dir = getKnowledgeDirPath();
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-
-  try {
-    fs.chmodSync(dir, 0o700);
-  } catch {
-    // Ignore on platforms without POSIX chmod
-  }
-
-  const gitignorePath = path.join(dir, '.gitignore');
-  try {
-    if (!fs.existsSync(gitignorePath)) {
-      fs.writeFileSync(gitignorePath, KNOWLEDGE_DIR_GITIGNORE_CONTENT, {
-        encoding: 'utf8',
-        mode: 0o600,
-      });
-    }
-  } catch {
-    // Best-effort safeguard
-  }
-
-  return dir;
+  return ensurePrivateDirSync(getKnowledgeDirPath(), KNOWLEDGE_DIR_GITIGNORE_CONTENT);
 }
 
 /**
@@ -105,27 +84,11 @@ export function loadKnowledgeMap(canonicalRepoPath: string): RepoKnowledgeMap | 
 
 export function saveKnowledgeMap(map: RepoKnowledgeMap): string {
   const normalized = path.resolve(map.repoPath);
-  const dir = ensureKnowledgeDirSync();
   const filePath = getKnowledgeFilePath(normalized);
-  const tmpPath = path.join(dir, `.km.${crypto.randomBytes(6).toString('hex')}.tmp`);
-
-  const serialized = `${JSON.stringify(map, null, 2)}\n`;
-  fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
-
-  try {
-    fs.chmodSync(tmpPath, 0o600);
-  } catch {
-    // Ignore on non-POSIX
-  }
-
-  fs.renameSync(tmpPath, filePath);
-
-  try {
-    fs.chmodSync(filePath, 0o600);
-  } catch {
-    // Ignore on non-POSIX
-  }
-
+  writeJsonAtomicSync(filePath, map, {
+    tmpPrefix: '.km',
+    gitignoreContent: KNOWLEDGE_DIR_GITIGNORE_CONTENT,
+  });
   memoryCache.set(normalized, map);
   return filePath;
 }

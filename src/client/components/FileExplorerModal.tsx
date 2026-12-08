@@ -94,22 +94,26 @@ export function FileExplorerModal({ initialPath, onSelect, onClose }: FileExplor
     [showHidden]
   );
 
+  const initialMountRef = useRef({ initialPath, loadDirectory });
+  initialMountRef.current = { initialPath, loadDirectory };
+
   // Initial directory load on mount (uses fallback so partial/invalid input lands on nearest valid parent)
   useEffect(() => {
-    void loadDirectory(initialPath, { showHidden: false, fallback: true });
+    const { initialPath: startPath, loadDirectory: load } = initialMountRef.current;
+    void load(startPath, { showHidden: false, fallback: true });
     return () => {
       abortRef.current?.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Keep deepest breadcrumb visible after navigation
+  const currentBreadcrumbPath = data?.currentPath;
   useEffect(() => {
     const el = breadcrumbsRef.current;
-    if (el) {
+    if (currentBreadcrumbPath && el) {
       el.scrollLeft = el.scrollWidth;
     }
-  }, [data?.currentPath]);
+  }, [currentBreadcrumbPath]);
 
   // Focus & select path draft when entering manual path edit mode
   useEffect(() => {

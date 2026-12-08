@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ChatMessage,
   CodePeekTarget,
@@ -124,12 +124,21 @@ export function App() {
     setDraftRequest({ id: Date.now(), text: draft });
   }, []);
 
-  const handleVisibleTopicChange = useCallback((title: string | null) => {
-    if (!session) return;
-    setVisibleTopic((prev) =>
-      prev?.sessionId === session.id && prev.title === title ? prev : { sessionId: session.id, title }
-    );
-  }, [session?.id]);
+  const activeSessionId = session?.id ?? null;
+  const activeSessionIdRef = useRef(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
+
+  const handleVisibleTopicChange = useCallback(
+    (title: string | null) => {
+      if (!activeSessionId) return;
+      setVisibleTopic((prev) =>
+        prev?.sessionId === activeSessionId && prev.title === title
+          ? prev
+          : { sessionId: activeSessionId, title }
+      );
+    },
+    [activeSessionId]
+  );
 
   const refreshSessionsCatalog = useCallback(async () => {
     try {
@@ -141,12 +150,32 @@ export function App() {
     }
   }, []);
 
+  const handleResumeSession = useCallback(
+    async (sessionId: string) => {
+      setInitError(null);
+      setChatError(null);
+      setRestoringSession(true);
+      try {
+        const loaded = await fetchSession(sessionId);
+        setSession(loaded);
+        setProvider(loaded.provider);
+        writeStoredSessionId(loaded.id);
+        void refreshSessionsCatalog();
+      } catch (err) {
+        setInitError(err instanceof Error ? err.message : 'Failed to resume session.');
+      } finally {
+        setRestoringSession(false);
+      }
+    },
+    [refreshSessionsCatalog]
+  );
+
   useEffect(() => {
     fetchHealth()
       .then((info) => {
         setHealth(info);
         setProvider((prev) =>
-          session
+          activeSessionIdRef.current
             ? prev
             : {
                 provider: info.defaultProvider,
@@ -177,9 +206,7 @@ export function App() {
           setRestoringSession(false);
         });
     }
-    // Run once on initial mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshSessionsCatalog]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -188,21 +215,21 @@ export function App() {
         setSession(null);
         return;
       }
-      if (targetId !== session?.id) {
+      if (targetId !== activeSessionId) {
         void handleResumeSession(targetId);
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  });
+  }, [activeSessionId, handleResumeSession]);
 
   // Automatically check if git pull updated local repo HEAD on window focus or periodic poll
   useEffect(() => {
-    if (!session || isStreaming || refreshingKnowledge) return;
+    if (!activeSessionId || isStreaming || refreshingKnowledge) return;
 
     const checkGitPullUpdate = async () => {
       try {
-        const res = await checkSessionKnowledgeStatus(session.id, true);
+        const res = await checkSessionKnowledgeStatus(activeSessionId, true);
         if (res.refreshed) {
           setSession(res.session);
           setKnowledgeToast(
@@ -226,7 +253,7 @@ export function App() {
       window.removeEventListener('focus', onFocus);
       window.clearInterval(interval);
     };
-  }, [session?.id, isStreaming, refreshingKnowledge]);
+  }, [activeSessionId, isStreaming, refreshingKnowledge]);
 
   useEffect(() => {
     if (!knowledgeToast) return;
@@ -268,23 +295,6 @@ export function App() {
     } finally {
       setInitializing(false);
       setScanProgress(null);
-    }
-  }
-
-  async function handleResumeSession(sessionId: string) {
-    setInitError(null);
-    setChatError(null);
-    setRestoringSession(true);
-    try {
-      const loaded = await fetchSession(sessionId);
-      setSession(loaded);
-      setProvider(loaded.provider);
-      writeStoredSessionId(loaded.id);
-      void refreshSessionsCatalog();
-    } catch (err) {
-      setInitError(err instanceof Error ? err.message : 'Failed to resume session.');
-    } finally {
-      setRestoringSession(false);
     }
   }
 

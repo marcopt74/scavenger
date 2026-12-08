@@ -24,16 +24,27 @@ const ALLOWED_SET = new Set<string>(ALLOWED_GIT_SUBCOMMANDS);
 const FORBIDDEN_GLOBAL_OR_DANGEROUS_FLAGS = new Set([
   '-c',
   '-C',
+  '-O',
   '--config-env',
   '--git-dir',
   '--work-tree',
   '--exec-path',
   '--namespace',
   '--super-prefix',
+  '--attr-source',
+  '--no-index',
+  '--orderfile',
+  '--exclude-from',
+  '--exclude-per-directory',
+  '--contents',
   '--output',
   '--ext-diff',
   '--textconv',
   '--exec',
+  '--open-files-in-pager',
+  '--paginate',
+  '--gui',
+  '--tool',
   '--upload-pack',
   '--receive-pack',
   '--delete',
@@ -50,6 +61,7 @@ const FORBIDDEN_GLOBAL_OR_DANGEROUS_FLAGS = new Set([
   '--cleanup',
   '--file',
   '--message',
+  '--template',
   '--write-tree',
 ]);
 
@@ -59,15 +71,106 @@ const FORBIDDEN_FLAG_PREFIXES = [
   '--work-tree=',
   '--exec-path=',
   '--config-env=',
+  '--attr-source=',
+  '--namespace=',
+  '--super-prefix=',
+  '--orderfile=',
+  '--exclude-from=',
+  '--exclude-per-directory=',
+  '--contents=',
   '--exec=',
+  '--open-files-in-pager=',
+  '--tool=',
+  '--upload-pack=',
+  '--receive-pack=',
   '--set-upstream-to=',
   '--message=',
   '--file=',
+  '--template=',
+  '--delete=',
+  '--force=',
+  '--move=',
+  '--copy=',
+  '-O',
+  '-C',
   '-c',
 ];
 
-const BRANCH_MUTATING_SHORT_FLAGS = new Set(['-d', '-D', '-m', '-M', '-c', '-C', '-f', '-u', '-t']);
-const TAG_MUTATING_SHORT_FLAGS = new Set(['-a', '-s', '-u', '-f', '-d', '-m', '-F', '-e']);
+const BRANCH_ALLOWED_STANDALONE_FLAGS = new Set([
+  '--list',
+  '-l',
+  '--show-current',
+  '-a',
+  '--all',
+  '-r',
+  '--remotes',
+  '-v',
+  '-vv',
+  '--verbose',
+  '--abbrev',
+  '--no-abbrev',
+  '--color',
+  '--no-color',
+  '--no-column',
+  '--ignore-case',
+  '-i',
+]);
+
+const BRANCH_ALLOWED_VALUE_FLAGS = new Set([
+  '--contains',
+  '--no-contains',
+  '--merged',
+  '--no-merged',
+  '--points-at',
+  '--sort',
+  '--format',
+  '--abbrev',
+  '--color',
+]);
+
+const BRANCH_ALLOWED_SHORT_CHARS = new Set(['l', 'a', 'r', 'v', 'i']);
+
+const TAG_ALLOWED_STANDALONE_FLAGS = new Set([
+  '--list',
+  '-l',
+  '-i',
+  '--ignore-case',
+  '--no-column',
+  '--color',
+  '--no-color',
+]);
+
+const TAG_ALLOWED_VALUE_FLAGS = new Set([
+  '-n',
+  '--contains',
+  '--no-contains',
+  '--merged',
+  '--no-merged',
+  '--points-at',
+  '--sort',
+  '--format',
+  '--color',
+]);
+
+const TAG_ALLOWED_SHORT_CHARS = new Set(['l', 'i']);
+
+function isAllowedShortCluster(arg: string, allowedChars: ReadonlySet<string>): boolean {
+  if (!arg.startsWith('-') || arg.startsWith('--') || arg.length < 2) {
+    return false;
+  }
+  for (let i = 1; i < arg.length; i++) {
+    if (!allowedChars.has(arg[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isAllowedValueEqualsFlag(arg: string, allowedValueFlags: ReadonlySet<string>): boolean {
+  const eqIdx = arg.indexOf('=');
+  if (eqIdx <= 0) return false;
+  return allowedValueFlags.has(arg.slice(0, eqIdx));
+}
 
 /**
  * Pure validator enforcing strict read-only git execution.
@@ -123,6 +226,13 @@ export function validateGitArgs(subcommand: string, rawArgs: string[] = []): str
             `Git config override flag "${arg}" is blocked by read-only guardrails.`
           );
         }
+      } else if (prefix === '-C' || prefix === '-O') {
+        if (arg === prefix || arg.startsWith(prefix)) {
+          throw new GuardrailViolationError(
+            'GIT_FLAG_BLOCKED',
+            `Git flag "${arg}" is blocked by read-only guardrails.`
+          );
+        }
       } else if (arg.startsWith(prefix)) {
         throw new GuardrailViolationError(
           'GIT_FLAG_BLOCKED',
@@ -132,19 +242,24 @@ export function validateGitArgs(subcommand: string, rawArgs: string[] = []): str
     }
   }
 
-  // Subcommand-specific hardening to prevent implicit mutations (e.g. `git branch foo`, `git tag v1`)
+  // Subcommand-specific allowlist hardening to prevent implicit or bundled-flag mutations
   if (cmd === 'branch') {
     let hasListFlag = false;
     let hasShowCurrent = false;
     let expectFilterArg = false;
 
     for (const arg of args) {
-      if (BRANCH_MUTATING_SHORT_FLAGS.has(arg)) {
-        throw new GuardrailViolationError(
-          'GIT_MUTATING_FLAG',
-          `Flag "${arg}" is not allowed with "git branch" in read-only mode.`
-        );
+      if (expectFilterArg) {
+        if (arg.startsWith('-')) {
+          throw new GuardrailViolationError(
+            'GIT_MUTATING_FLAG',
+            `Unexpected flag "${arg}" where a filter value was expected for "git branch".`
+          );
+        }
+        expectFilterArg = false;
+        continue;
       }
+
       if (arg === '--list' || arg === '-l') {
         hasListFlag = true;
         continue;
@@ -153,16 +268,27 @@ export function validateGitArgs(subcommand: string, rawArgs: string[] = []): str
         hasShowCurrent = true;
         continue;
       }
-      if (arg === '--contains' || arg === '--merged' || arg === '--no-merged' || arg === '--points-at') {
+      if (BRANCH_ALLOWED_VALUE_FLAGS.has(arg)) {
         expectFilterArg = true;
         continue;
       }
-      if (arg.startsWith('-')) {
+      if (
+        BRANCH_ALLOWED_STANDALONE_FLAGS.has(arg) ||
+        isAllowedValueEqualsFlag(arg, BRANCH_ALLOWED_VALUE_FLAGS)
+      ) {
         continue;
       }
-      if (expectFilterArg) {
-        expectFilterArg = false;
+      if (isAllowedShortCluster(arg, BRANCH_ALLOWED_SHORT_CHARS)) {
+        if (arg.includes('l')) {
+          hasListFlag = true;
+        }
         continue;
+      }
+      if (arg.startsWith('-')) {
+        throw new GuardrailViolationError(
+          'GIT_MUTATING_FLAG',
+          `Flag "${arg}" is not allowed with "git branch" in read-only mode.`
+        );
       }
       if (!hasListFlag) {
         throw new GuardrailViolationError(
@@ -170,6 +296,13 @@ export function validateGitArgs(subcommand: string, rawArgs: string[] = []): str
           `Positional argument "${arg}" with "git branch" requires "--list" to prevent branch creation.`
         );
       }
+    }
+
+    if (hasShowCurrent && args.length > 1) {
+      throw new GuardrailViolationError(
+        'GIT_MUTATING_FLAG',
+        '"git branch --show-current" cannot be combined with additional arguments in read-only mode.'
+      );
     }
 
     if (args.length === 0) {
@@ -186,26 +319,43 @@ export function validateGitArgs(subcommand: string, rawArgs: string[] = []): str
     let expectFilterArg = false;
 
     for (const arg of args) {
-      if (TAG_MUTATING_SHORT_FLAGS.has(arg)) {
-        throw new GuardrailViolationError(
-          'GIT_MUTATING_FLAG',
-          `Flag "${arg}" is not allowed with "git tag" in read-only mode.`
-        );
+      if (expectFilterArg) {
+        if (arg.startsWith('-')) {
+          throw new GuardrailViolationError(
+            'GIT_MUTATING_FLAG',
+            `Unexpected flag "${arg}" where a filter value was expected for "git tag".`
+          );
+        }
+        expectFilterArg = false;
+        continue;
       }
+
       if (arg === '--list' || arg === '-l') {
         hasListFlag = true;
         continue;
       }
-      if (arg === '-n' || arg === '--contains' || arg === '--merged' || arg === '--no-merged' || arg === '--points-at') {
+      if (TAG_ALLOWED_VALUE_FLAGS.has(arg)) {
         expectFilterArg = true;
         continue;
       }
-      if (arg.startsWith('-')) {
+      if (
+        TAG_ALLOWED_STANDALONE_FLAGS.has(arg) ||
+        isAllowedValueEqualsFlag(arg, TAG_ALLOWED_VALUE_FLAGS) ||
+        /^-n\d+$/.test(arg)
+      ) {
         continue;
       }
-      if (expectFilterArg) {
-        expectFilterArg = false;
+      if (isAllowedShortCluster(arg, TAG_ALLOWED_SHORT_CHARS)) {
+        if (arg.includes('l')) {
+          hasListFlag = true;
+        }
         continue;
+      }
+      if (arg.startsWith('-')) {
+        throw new GuardrailViolationError(
+          'GIT_MUTATING_FLAG',
+          `Flag "${arg}" is not allowed with "git tag" in read-only mode.`
+        );
       }
       if (!hasListFlag) {
         throw new GuardrailViolationError(

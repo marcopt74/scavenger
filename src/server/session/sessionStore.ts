@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   DEFAULT_TONE,
@@ -31,6 +30,11 @@ import type {
 } from '../../shared/types.js';
 import { getDefaultProviderSelection } from '../config.js';
 import { loadKnowledgeMap, toKnowledgeBaseStatus } from '../knowledge/knowledgeStore.js';
+import {
+  ensurePrivateDirSync,
+  resolveLocalStorePath,
+  writeJsonAtomicSync,
+} from '../storage/localStore.js';
 import {
   cloneLearningState,
   createInitialLearningState,
@@ -107,39 +111,11 @@ let hydratedDirPath: string | null = null;
  * Defaults to ~/.scavenger/sessions (outside any target repository).
  */
 export function getSessionsDirPath(): string {
-  const custom = process.env.SCAVENGER_SESSIONS_DIR?.trim();
-  if (custom) {
-    return path.resolve(custom);
-  }
-  if (process.env.VITEST) {
-    return path.join(os.tmpdir(), `scavenger-vitest-sessions-${process.pid}`);
-  }
-  return path.join(os.homedir(), '.scavenger', 'sessions');
+  return resolveLocalStorePath('SCAVENGER_SESSIONS_DIR', 'sessions');
 }
 
 export function ensureSessionsDirSync(): string {
-  const dir = getSessionsDirPath();
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-
-  try {
-    fs.chmodSync(dir, 0o700);
-  } catch {
-    // Ignore on platforms without POSIX chmod
-  }
-
-  const gitignorePath = path.join(dir, '.gitignore');
-  try {
-    if (!fs.existsSync(gitignorePath)) {
-      fs.writeFileSync(gitignorePath, SESSIONS_DIR_GITIGNORE_CONTENT, {
-        encoding: 'utf8',
-        mode: 0o600,
-      });
-    }
-  } catch {
-    // Best-effort safeguard
-  }
-
-  return dir;
+  return ensurePrivateDirSync(getSessionsDirPath(), SESSIONS_DIR_GITIGNORE_CONTENT);
 }
 
 function getSessionFilePath(sessionId: string): string {
@@ -230,9 +206,7 @@ function hydrateSessionsFromDisk(): void {
 }
 
 export function saveSession(session: InternalSession): string {
-  const dir = ensureSessionsDirSync();
   const filePath = getSessionFilePath(session.id);
-  const tmpPath = path.join(dir, `.sess.${crypto.randomBytes(6).toString('hex')}.tmp`);
 
   const payload: SerializedSession = {
     version: 1,
@@ -254,22 +228,10 @@ export function saveSession(session: InternalSession): string {
     updatedAt: session.updatedAt,
   };
 
-  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
-  fs.writeFileSync(tmpPath, serialized, { encoding: 'utf8', mode: 0o600 });
-
-  try {
-    fs.chmodSync(tmpPath, 0o600);
-  } catch {
-    // Ignore on non-POSIX
-  }
-
-  fs.renameSync(tmpPath, filePath);
-
-  try {
-    fs.chmodSync(filePath, 0o600);
-  } catch {
-    // Ignore on non-POSIX
-  }
+  writeJsonAtomicSync(filePath, payload, {
+    tmpPrefix: '.sess',
+    gitignoreContent: SESSIONS_DIR_GITIGNORE_CONTENT,
+  });
 
   sessions.set(session.id, session);
   return filePath;

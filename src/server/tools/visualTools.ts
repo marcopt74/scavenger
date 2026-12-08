@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import { generateText } from 'ai';
+import { sanitizeSvg } from '../../shared/svgSanitizer.js';
 import type {
   ConceptVisualAccent,
   ConceptVisualElement,
@@ -47,12 +48,12 @@ function execD2(args: string[], source: string): Promise<D2RenderResult> {
           });
           return;
         }
-        const trimmed = stdout.trim();
-        if (!trimmed.startsWith('<svg')) {
+        const sanitized = sanitizeSvg(stdout.trim());
+        if (!sanitized) {
           resolve({ ok: false, error: 'D2 returned unexpected output instead of SVG.' });
           return;
         }
-        resolve({ ok: true, svg: trimmed });
+        resolve({ ok: true, svg: sanitized });
       }
     );
 
@@ -146,59 +147,11 @@ export function supportsNativeImageOutput(selection?: ProviderSelection): boolea
 }
 
 /**
- * Extracts and sanitizes an inline `<svg>` element from LLM output, stripping `<script>`,
- * `<foreignObject>`, `<iframe>`, `javascript:` URIs, and `on*` event handler attributes,
- * while guaranteeing `xmlns` and `viewBox="0 0 880 420"` when omitted.
+ * Extracts and strictly sanitizes an inline `<svg>` element from LLM output using the
+ * canonical shared allowlist sanitizer, guaranteeing `xmlns` and `viewBox="0 0 880 420"` when omitted.
  */
 export function sanitizeConceptSvg(raw: string): string | null {
-  if (!raw || typeof raw !== 'string') {
-    return null;
-  }
-
-  const match = raw.match(/<svg\b[\s\S]*?<\/svg>/i);
-  if (!match) {
-    return null;
-  }
-
-  let svg = match[0].trim();
-
-  // Strip executable or embedding elements
-  svg = svg
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<script\b[^>]*\/>/gi, '')
-    .replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/<foreignObject\b[^>]*\/>/gi, '')
-    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<iframe\b[^>]*\/>/gi, '')
-    .replace(/<object\b[^>]*>[\s\S]*?<\/object>/gi, '')
-    .replace(/<embed\b[^>]*\/?>/gi, '');
-
-  // Strip inline event handler attributes (onload, onclick, onerror, onmouseover, etc.)
-  svg = svg.replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+)/gi, '');
-
-  // Strip javascript: URIs in href / xlink:href
-  svg = svg.replace(
-    /\s+(?:xlink:)?href\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s/>]+)/gi,
-    ''
-  );
-
-  // Ensure root <svg> has xmlns and viewBox
-  svg = svg.replace(/^<svg\b([^>]*)>/i, (_full, attrs: string) => {
-    let nextAttrs = attrs;
-    if (!/\bxmlns\s*=/i.test(nextAttrs)) {
-      nextAttrs = ` xmlns="http://www.w3.org/2000/svg"${nextAttrs}`;
-    }
-    if (!/\bviewBox\s*=/i.test(nextAttrs)) {
-      nextAttrs = `${nextAttrs} viewBox="0 0 880 420"`;
-    }
-    return `<svg${nextAttrs}>`;
-  });
-
-  if (!/^<svg\b/i.test(svg) || !/<\/svg>$/i.test(svg)) {
-    return null;
-  }
-
-  return svg;
+  return sanitizeSvg(raw, { defaultViewBox: '0 0 880 420', allowSafeHtmlLabels: false });
 }
 
 export const sanitizeSvgMarkup = sanitizeConceptSvg;
@@ -953,10 +906,10 @@ export function buildFallbackConceptSvg(input: ConceptVisualInput): string {
   const badgeText = LAYOUT_BADGE_LABELS[layout];
   const badgeW = Math.round(Math.max(150, badgeText.length * 7.6 + 38));
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${totalHeight}" text-rendering="geometricPrecision" shape-rendering="geometricPrecision" role="img" aria-label="${escapeXml(input.title)}">
+  return `<svg class="scav-concept-${uid}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${totalHeight}" text-rendering="geometricPrecision" shape-rendering="geometricPrecision" role="img" aria-label="${escapeXml(input.title)}">
   <defs>
     <style>
-      text {
+      .scav-concept-${uid} text {
         font-optical-sizing: auto;
         font-kerning: normal;
         font-feature-settings: 'cv02' 1, 'cv03' 1, 'cv04' 1, 'cv05' 1, 'cv08' 1, 'cv11' 1, 'ss01' 1, 'calt' 1, 'liga' 1, 'kern' 1;

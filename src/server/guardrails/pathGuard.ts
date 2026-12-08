@@ -11,6 +11,12 @@ export class GuardrailViolationError extends Error {
   }
 }
 
+export const BLOCKED_INTERNAL_DIRS = new Set([
+  '.git',
+  '.scavenger',
+  '.scavenger-knowledge',
+]);
+
 export const DEFAULT_IGNORED_DIRS = new Set([
   '.git',
   'node_modules',
@@ -110,14 +116,9 @@ export async function resolveSafeRepoPath(
     );
   }
 
-  // Check logical relative path for .git access before resolving symlinks
+  // Check logical relative path for blocked internal directories before resolving symlinks
   const logicalRel = path.relative(normalizedRoot, candidate);
-  if (!options?.allowDotGit && isDotGitPath(logicalRel)) {
-    throw new GuardrailViolationError(
-      'DOT_GIT_BLOCKED',
-      `Direct filesystem access to ".git" internals is blocked; use read-only git inspection instead.`
-    );
-  }
+  assertAllowedInternalPath(logicalRel, options);
 
   // Resolve symlinks to prevent symlink-based escape outside repo root
   let realCandidate: string;
@@ -139,12 +140,7 @@ export async function resolveSafeRepoPath(
   }
 
   const relativePath = path.relative(normalizedRoot, realCandidate) || '.';
-  if (!options?.allowDotGit && isDotGitPath(relativePath)) {
-    throw new GuardrailViolationError(
-      'DOT_GIT_BLOCKED',
-      `Direct filesystem access to ".git" internals is blocked; use read-only git inspection instead.`
-    );
-  }
+  assertAllowedInternalPath(relativePath, options);
 
   return {
     absolutePath: realCandidate,
@@ -153,10 +149,23 @@ export async function resolveSafeRepoPath(
   };
 }
 
-function isDotGitPath(relPath: string): boolean {
-  if (!relPath || relPath === '.') return false;
+function assertAllowedInternalPath(relPath: string, options?: { allowDotGit?: boolean }): void {
+  if (!relPath || relPath === '.') return;
   const segments = relPath.split(path.sep);
-  return segments.includes('.git');
+  if (!options?.allowDotGit && segments.includes('.git')) {
+    throw new GuardrailViolationError(
+      'DOT_GIT_BLOCKED',
+      'Direct filesystem access to ".git" internals is blocked; use read-only git inspection instead.'
+    );
+  }
+  for (const segment of segments) {
+    if (segment !== '.git' && BLOCKED_INTERNAL_DIRS.has(segment)) {
+      throw new GuardrailViolationError(
+        'INTERNAL_DIR_BLOCKED',
+        `Direct filesystem access to internal directory "${segment}" is blocked.`
+      );
+    }
+  }
 }
 
 export function isLikelyBinary(buffer: Buffer): boolean {

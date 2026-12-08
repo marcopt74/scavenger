@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { getLanguageMetadataByExt, isCodeExtension } from '../../shared/language.js';
 import type {
   RepoCoreFlow,
   RepoDependencyEdge,
@@ -23,58 +24,6 @@ import {
 } from '../guardrails/pathGuard.js';
 
 const MAX_INDEXED_FILES = 1200;
-
-const LANGUAGE_BY_EXT: Record<string, string> = {
-  '.ts': 'TypeScript',
-  '.tsx': 'TypeScript (React)',
-  '.js': 'JavaScript',
-  '.jsx': 'JavaScript (React)',
-  '.mjs': 'JavaScript (ESM)',
-  '.cjs': 'JavaScript (CJS)',
-  '.py': 'Python',
-  '.go': 'Go',
-  '.rs': 'Rust',
-  '.java': 'Java',
-  '.kt': 'Kotlin',
-  '.rb': 'Ruby',
-  '.php': 'PHP',
-  '.cs': 'C#',
-  '.cpp': 'C++',
-  '.c': 'C',
-  '.h': 'C/C++ Header',
-  '.swift': 'Swift',
-  '.json': 'JSON',
-  '.yaml': 'YAML',
-  '.yml': 'YAML',
-  '.toml': 'TOML',
-  '.md': 'Markdown',
-  '.css': 'CSS',
-  '.scss': 'SCSS',
-  '.html': 'HTML',
-  '.sql': 'SQL',
-  '.sh': 'Shell',
-};
-
-const CODE_EXTENSIONS = new Set([
-  '.ts',
-  '.tsx',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-  '.py',
-  '.go',
-  '.rs',
-  '.java',
-  '.kt',
-  '.rb',
-  '.php',
-  '.cs',
-  '.cpp',
-  '.c',
-  '.h',
-  '.swift',
-]);
 
 export interface StaticScanProgress {
   phase: 'indexing' | 'dependencies';
@@ -318,7 +267,8 @@ export async function indexSingleRepoFile(
   if (!stat.isFile()) return null;
 
   const ext = path.extname(safe.relativePath).toLowerCase();
-  const language = LANGUAGE_BY_EXT[ext] ?? (ext ? ext.slice(1).toUpperCase() : 'Text');
+  const language =
+    getLanguageMetadataByExt(ext)?.display ?? (ext ? ext.slice(1).toUpperCase() : 'Text');
   const moduleId = inferModuleId(safe.relativePath);
   const isEntry = detectIsEntryPoint(safe.relativePath);
 
@@ -350,8 +300,8 @@ export async function indexSingleRepoFile(
 
   const content = buffer.toString('utf8');
   const lines = content.split(/\r?\n/);
-  const exports = CODE_EXTENSIONS.has(ext) ? extractExportedSymbols(lines, ext) : [];
-  const imports = CODE_EXTENSIONS.has(ext) ? extractImports(lines, ext) : [];
+  const exports = isCodeExtension(ext) ? extractExportedSymbols(lines, ext) : [];
+  const imports = isCodeExtension(ext) ? extractImports(lines, ext) : [];
   const roleSummary = inferFileRoleSummary(safe.relativePath, language, exports, isEntry);
 
   return {
@@ -742,7 +692,7 @@ function assembleKnowledgeGraph(
     }
 
     const preservedRole = meta.previousModuleRoles?.get(modId);
-    const role = preservedRole || buildHeuristicModuleRole(modId, layer, modFiles, keySymbols);
+    const role = preservedRole || buildHeuristicModuleRole(layer, modFiles, keySymbols);
 
     modules.push({
       id: modId,
@@ -805,7 +755,6 @@ function assembleKnowledgeGraph(
 }
 
 function buildHeuristicModuleRole(
-  modId: string,
   layer: RepoModuleLayer,
   files: RepoFileIndexEntry[],
   keySymbols: string[]

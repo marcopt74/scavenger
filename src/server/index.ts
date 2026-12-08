@@ -5,16 +5,16 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import type { HealthInfo } from '../shared/types.js';
 import { warmAgyStatusCheck } from './agyAuth.js';
-import { DEFAULT_MODELS, getConfiguredProviders, getDefaultProviderSelection } from './config.js';
+import { disposeAllAgyWorkers } from './agyLanguageModel.js';
+import { getDefaultProviderSelection } from './config.js';
+import { buildHealthSnapshot } from './health.js';
 import { stopAllGitWatchers } from './knowledge/gitWatcher.js';
 import { chatRouter } from './routes/chat.js';
 import { fsRouter } from './routes/fs.js';
 import { sessionsRouter } from './routes/sessions.js';
 import { settingsRouter } from './routes/settings.js';
 import { visualsRouter } from './routes/visuals.js';
-import { checkD2Available, isImageGenConfigured } from './tools/visualTools.js';
 
 const LOCAL_ORIGIN_RE = /^http:\/\/(?:(?:[a-z0-9-]+\.)?localhost|127\.0\.0\.1)(?::\d{1,5})?$/i;
 
@@ -49,18 +49,7 @@ export function createApp(): Hono {
   );
 
   app.get('/api/health', async (c) => {
-    const selection = getDefaultProviderSelection();
-    const health: HealthInfo = {
-      ok: true,
-      defaultProvider: selection.provider,
-      defaultModel: selection.model || DEFAULT_MODELS[selection.provider],
-      defaultBaseUrl: selection.baseUrl,
-      configuredProviders: getConfiguredProviders(),
-      d2Available: await checkD2Available(),
-      imageGenAvailable: isImageGenConfigured(),
-      suggestedRepoPath: process.cwd(),
-    };
-    return c.json(health);
+    return c.json(await buildHealthSnapshot());
   });
 
   app.route('/api/sessions', sessionsRouter);
@@ -103,8 +92,9 @@ if (isDirectExecution) {
     console.log(`[scavenger] Received ${signal}, shutting down gracefully...`);
     try {
       stopAllGitWatchers();
+      disposeAllAgyWorkers(true);
     } catch {
-      // Ignore watcher cleanup errors during shutdown
+      // Ignore cleanup errors during shutdown
     }
     server.close(() => {
       process.exit(0);

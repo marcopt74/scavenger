@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
-import type { ProviderSelection, SSEEvent } from '../../shared/types.js';
+import { PROVIDER_IDS, type ProviderSelection, type SSEEvent } from '../../shared/types.js';
 import { runOnboardingTurn } from '../agent/orchestrator.js';
 import { getSession } from '../session/sessionStore.js';
 
@@ -9,7 +9,7 @@ const chatBodySchema = z.object({
   message: z.string().min(1, 'Message cannot be empty.').max(8000),
   provider: z
     .object({
-      provider: z.enum(['agy', 'copilot', 'google', 'openai', 'anthropic', 'openai-compatible', 'demo']),
+      provider: z.enum(PROVIDER_IDS),
       model: z.string().optional(),
       baseUrl: z.string().optional(),
     })

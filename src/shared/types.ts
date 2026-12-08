@@ -1,8 +1,23 @@
 export type OnboardingStage = 0 | 1 | 2 | 3 | 4;
 
-export type CorePillarId = 'recon' | 'purpose' | 'architecture' | 'flows' | 'evolution';
+export const CORE_PILLAR_IDS = [
+  'recon',
+  'purpose',
+  'architecture',
+  'flows',
+  'evolution',
+] as const;
 
-export type TopicMastery = 'unexplored' | 'introduced' | 'developing' | 'solid';
+export type CorePillarId = (typeof CORE_PILLAR_IDS)[number];
+
+export const TOPIC_MASTERY_LEVELS = [
+  'unexplored',
+  'introduced',
+  'developing',
+  'solid',
+] as const;
+
+export type TopicMastery = (typeof TOPIC_MASTERY_LEVELS)[number];
 
 export interface StageMetadata {
   id: OnboardingStage;
@@ -115,14 +130,18 @@ export type ExplanationStyle =
   | 'example-driven'
   | 'architecture-first';
 
-export type ProviderId =
-  | 'agy'
-  | 'copilot'
-  | 'google'
-  | 'openai'
-  | 'anthropic'
-  | 'openai-compatible'
-  | 'demo';
+export const NON_DEMO_PROVIDER_IDS = [
+  'agy',
+  'copilot',
+  'google',
+  'openai',
+  'anthropic',
+  'openai-compatible',
+] as const;
+
+export const PROVIDER_IDS = [...NON_DEMO_PROVIDER_IDS, 'demo'] as const;
+
+export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export interface ProviderSelection {
   provider: ProviderId;

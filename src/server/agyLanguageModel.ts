@@ -770,13 +770,13 @@ class AgyStreamWorker {
     }
   }
 
-  dispose(): void {
+  dispose(forceImmediate = false): void {
     this.closed = true;
     if (this.idleTimer) {
       clearTimeout(this.idleTimer);
       this.idleTimer = null;
     }
-    this.killChild();
+    this.killChild(forceImmediate);
   }
 }
 
@@ -801,17 +801,17 @@ function getOrCreateSessionWorker(
   return fresh;
 }
 
-export function disposeAgySessionWorker(sessionKey: string): void {
+export function disposeAgySessionWorker(sessionKey: string, forceImmediate = false): void {
   const existing = sessionWorkerPool.get(sessionKey);
   if (existing) {
-    existing.dispose();
+    existing.dispose(forceImmediate);
     sessionWorkerPool.delete(sessionKey);
   }
 }
 
-export function disposeAllAgyWorkers(): void {
+export function disposeAllAgyWorkers(forceImmediate = false): void {
   for (const worker of sessionWorkerPool.values()) {
-    worker.dispose();
+    worker.dispose(forceImmediate);
   }
   sessionWorkerPool.clear();
   if (sharedSandboxDir) {
@@ -828,7 +828,8 @@ function ensureExitHooks(): void {
   if (exitHooksRegistered) return;
   exitHooksRegistered = true;
   process.once('exit', () => {
-    disposeAllAgyWorkers();
+    // Synchronous exit hooks cannot run async timers, so terminate children immediately.
+    disposeAllAgyWorkers(true);
   });
 }
 

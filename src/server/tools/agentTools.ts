@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
-import path from 'node:path';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { PILLAR_TO_STAGE } from '../../shared/types.js';
+import { inferLanguageId } from '../../shared/language.js';
+import { CORE_PILLAR_IDS, PILLAR_TO_STAGE, TOPIC_MASTERY_LEVELS } from '../../shared/types.js';
 import type {
   CheckInQuestion,
   CorePillarId,
@@ -15,6 +15,7 @@ import type {
   VisualArtifact,
   WalkthroughStep,
 } from '../../shared/types.js';
+import { ALLOWED_GIT_SUBCOMMANDS } from '../guardrails/gitGuard.js';
 import { GuardrailViolationError } from '../guardrails/pathGuard.js';
 import { queryKnowledgeMap, scanOrRefreshRepoKnowledge } from '../knowledge/scannerAgent.js';
 import {
@@ -40,8 +41,8 @@ export interface ToolContextCallbacks {
   }) => void;
 }
 
-const masteryEnum = z.enum(['unexplored', 'introduced', 'developing', 'solid']);
-const pillarEnum = z.enum(['recon', 'purpose', 'architecture', 'flows', 'evolution']);
+const masteryEnum = z.enum(TOPIC_MASTERY_LEVELS);
+const pillarEnum = z.enum(CORE_PILLAR_IDS);
 
 export function createAgentTools(session: InternalSession, ctx: ToolContextCallbacks) {
   function emitSessionState(): void {
@@ -193,7 +194,7 @@ export function createAgentTools(session: InternalSession, ctx: ToolContextCallb
         'Run strictly read-only git inspection commands (allowed subcommands: log, show, diff, blame, shortlog, status, rev-parse, branch --list, tag --list, ls-files). All mutating git commands are blocked.',
       inputSchema: z.object({
         subcommand: z
-          .enum(['log', 'show', 'diff', 'blame', 'shortlog', 'status', 'rev-parse', 'branch', 'tag', 'ls-files'])
+          .enum(ALLOWED_GIT_SUBCOMMANDS)
           .describe('Read-only git subcommand.'),
         args: z
           .array(z.string())
@@ -520,54 +521,6 @@ export interface BuildWalkthroughInput {
   steps: WalkthroughStepInput[];
 }
 
-function inferWalkthroughLanguage(filePath: string, indexedLanguage?: string): string {
-  if (indexedLanguage && indexedLanguage.trim()) {
-    return indexedLanguage.trim();
-  }
-  const ext = path.extname(filePath).toLowerCase();
-  switch (ext) {
-    case '.ts':
-    case '.tsx':
-    case '.mts':
-    case '.cts':
-      return 'typescript';
-    case '.js':
-    case '.jsx':
-    case '.mjs':
-    case '.cjs':
-      return 'javascript';
-    case '.py':
-      return 'python';
-    case '.go':
-      return 'go';
-    case '.rs':
-      return 'rust';
-    case '.json':
-      return 'json';
-    case '.yml':
-    case '.yaml':
-      return 'yaml';
-    case '.sh':
-    case '.bash':
-    case '.zsh':
-      return 'bash';
-    case '.sql':
-      return 'sql';
-    case '.css':
-    case '.scss':
-      return 'css';
-    default:
-      return 'text';
-  }
-}
-
-function stripLineNumberPrefix(sliceContent: string): string {
-  return sliceContent
-    .split('\n')
-    .map((line) => line.replace(/^\s*\d+\s\|\s?/, ''))
-    .join('\n');
-}
-
 /**
  * Builds a grounded `walkthrough` VisualArtifact by reading bounded read-only slices
  * from the repository for every step that cites a file path.
@@ -616,11 +569,11 @@ export async function buildWalkthroughArtifact(
         });
         session.observedFiles.add(slice.path);
         filePath = slice.path;
-        if (!slice.isBinary && slice.content) {
+        if (!slice.isBinary && slice.lines.length > 0) {
           startLine = slice.startLine;
           endLine = slice.endLine;
-          codeSnippet = stripLineNumberPrefix(slice.content);
-          language = inferWalkthroughLanguage(slice.path, fileEntry?.language);
+          codeSnippet = slice.lines.map((line) => line.text).join('\n');
+          language = inferLanguageId(slice.path, fileEntry?.language);
         }
       } catch (err) {
         if (err instanceof GuardrailViolationError) {

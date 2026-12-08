@@ -17,7 +17,7 @@ visualsRouter.post('/d2', async (c) => {
     }
 
     const result = await renderD2ToSvg(parsed.data.source);
-    return c.json(result, result.ok ? 200 : 200);
+    return c.json(result, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to render D2 diagram.';
     return c.json({ ok: false, error: message }, 500);

@@ -137,6 +137,12 @@ export function CodePeekDrawer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [target, onClose]);
 
+  const fileDataLineRangeRef = useRef<{ startLine?: number; endLine?: number }>({});
+  fileDataLineRangeRef.current = {
+    startLine: fileData?.startLine,
+    endLine: fileData?.endLine,
+  };
+
   // Fetch file or git data when target or activeTab changes
   useEffect(() => {
     if (!target || !sessionId) return;
@@ -180,11 +186,13 @@ export function CodePeekDrawer({
               ? target.path || resolvedGitTarget
               : target.commitSha || resolvedGitTarget;
 
+          const { startLine: loadedStartLine, endLine: loadedEndLine } =
+            fileDataLineRangeRef.current;
           const data = await fetchCodePeekGit(sessionId, {
             subcommand,
             target: gitTargetArg,
-            startLine: subcommand === 'blame' ? (fileData?.startLine ?? target.startLine) : undefined,
-            endLine: subcommand === 'blame' ? (fileData?.endLine ?? target.endLine) : undefined,
+            startLine: subcommand === 'blame' ? (loadedStartLine ?? target.startLine) : undefined,
+            endLine: subcommand === 'blame' ? (loadedEndLine ?? target.endLine) : undefined,
           });
           if (cancelled) return;
           setGitData(data);

@@ -14,6 +14,7 @@ import { parseAgyModelsOutput } from '../src/server/agyAuth.js';
 import {
   createAgyLanguageModel,
   disposeAgySessionWorker,
+  disposeAllAgyWorkers,
   StreamingToolCallParser,
 } from '../src/server/agyLanguageModel.js';
 import { createApp } from '../src/server/index.js';
@@ -510,5 +511,31 @@ describe('Antigravity (agy) provider & Gemini 4 integration', () => {
     const body = (await res.json()) as AgyLoginResponse;
     expect(body.status).toBe('started');
     expect(body.verificationUrl).toBe('https://accounts.example.test/agy-device-auth');
+  });
+
+  it('supports immediate synchronous worker disposal via disposeAllAgyWorkers(true) on server shutdown', async () => {
+    process.env.SCAVENGER_AGY_BIN = mockAgyPath;
+    process.env.MOCK_AGY_MODE = 'ok';
+    const stateFile = path.join(tempDir, 'shutdown-state.jsonl');
+    process.env.MOCK_AGY_STATE_FILE = stateFile;
+    resetSettingsCache();
+
+    const model = createAgyLanguageModel({
+      modelId: 'gemini-4-neon-high',
+      sessionKey: 'sess-shutdown-test',
+    });
+
+    const turn = streamText({
+      model,
+      system: 'You are Scavenger.',
+      messages: [{ role: 'user', content: 'Hello' }],
+    });
+    for await (const _delta of turn.textStream) {
+      // consume stream so warm worker is spawned and pooled
+    }
+
+    const startedAt = Date.now();
+    disposeAllAgyWorkers(true);
+    expect(Date.now() - startedAt).toBeLessThan(200);
   });
 });

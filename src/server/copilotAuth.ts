@@ -117,9 +117,9 @@ function getCandidateCopilotConfigDirs(): string[] {
     return [path.resolve(customDir)];
   }
 
-  // When running with an isolated SCAVENGER_CONFIG_PATH (e.g. unit tests) and no explicit
+  // When running with an isolated SCAVENGER_CONFIG_PATH or under Vitest without an explicit
   // SCAVENGER_COPILOT_CONFIG_DIR, do not read host-level Copilot files from ~/.config.
-  if (process.env.SCAVENGER_CONFIG_PATH?.trim()) {
+  if (process.env.SCAVENGER_CONFIG_PATH?.trim() || process.env.VITEST) {
     return [];
   }
 
@@ -187,10 +187,12 @@ function extractTokenFromCopilotConfigJson(
 }
 
 function readGhCliToken(preferredHost?: string): string | undefined {
-  // When running with an isolated test config dir or custom SCAVENGER_CONFIG_PATH, skip spawning external gh CLI unless explicitly enabled
+  // When running with an isolated test config dir, custom SCAVENGER_CONFIG_PATH, or under Vitest,
+  // skip spawning external gh CLI unless explicitly enabled.
   if (
     (process.env.SCAVENGER_COPILOT_CONFIG_DIR?.trim() ||
-      process.env.SCAVENGER_CONFIG_PATH?.trim()) &&
+      process.env.SCAVENGER_CONFIG_PATH?.trim() ||
+      process.env.VITEST) &&
     process.env.SCAVENGER_COPILOT_ALLOW_GH_FALLBACK !== 'true'
   ) {
     return undefined;
@@ -379,7 +381,7 @@ export function createCopilotFetch(
   rawToken: string,
   customBaseUrl?: string
 ): typeof fetch {
-  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  return async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const urlStr =
       typeof input === 'string'
         ? input

@@ -128,6 +128,11 @@ export async function listTree(
   };
 }
 
+export interface ReadFileLine {
+  lineNumber: number;
+  text: string;
+}
+
 export interface ReadFileResult {
   path: string;
   startLine: number;
@@ -136,6 +141,7 @@ export interface ReadFileResult {
   truncated: boolean;
   isBinary: boolean;
   content: string;
+  lines: ReadFileLine[];
 }
 
 export async function readFileSlice(
@@ -175,6 +181,7 @@ export async function readFileSlice(
       truncated: false,
       isBinary: true,
       content: `[Binary file (${stat.size} bytes) — contents omitted]`,
+      lines: [],
     };
   }
 
@@ -188,7 +195,13 @@ export async function readFileSlice(
   const endLine = Math.max(startLine, Math.min(requestedEnd, maxWindowEnd));
 
   const slice = allLines.slice(startLine - 1, endLine);
-  const numbered = slice.map((line, idx) => `${String(startLine + idx).padStart(4, ' ')} | ${line}`).join('\n');
+  const lines: ReadFileLine[] = slice.map((line, idx) => ({
+    lineNumber: startLine + idx,
+    text: line,
+  }));
+  const numbered = lines
+    .map((line) => `${String(line.lineNumber).padStart(4, ' ')} | ${line.text}`)
+    .join('\n');
 
   const truncated = byteTruncated || endLine < totalLines;
 
@@ -200,6 +213,7 @@ export async function readFileSlice(
     truncated,
     isBinary: false,
     content: numbered,
+    lines,
   };
 }
 

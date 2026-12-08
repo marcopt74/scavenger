@@ -264,47 +264,69 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
     }
   }
 
+  const latestModalRef = useRef({
+    provider,
+    copilotDomain,
+    models,
+    onSaved,
+    loadCopilotModelCatalog,
+    loadAgyModelCatalog,
+  });
+  latestModalRef.current = {
+    provider,
+    copilotDomain,
+    models,
+    onSaved,
+    loadCopilotModelCatalog,
+    loadAgyModelCatalog,
+  };
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     fetchSettings()
       .then((loaded) => {
         if (cancelled) return;
+        const {
+          provider: currentProvider,
+          loadCopilotModelCatalog: loadCopilot,
+          loadAgyModelCatalog: loadAgy,
+        } = latestModalRef.current;
         setSettings(loaded);
-        setActiveProvider(provider.provider || loaded.activeProvider);
+        setActiveProvider(currentProvider.provider || loaded.activeProvider);
         setModels({
           agy:
-            provider.provider === 'agy' && provider.model
-              ? provider.model
+            currentProvider.provider === 'agy' && currentProvider.model
+              ? currentProvider.model
               : loaded.providers.agy.model,
           copilot:
-            provider.provider === 'copilot' && provider.model
-              ? provider.model
+            currentProvider.provider === 'copilot' && currentProvider.model
+              ? currentProvider.model
               : loaded.providers.copilot.model,
           google:
-            provider.provider === 'google' && provider.model
-              ? provider.model
+            currentProvider.provider === 'google' && currentProvider.model
+              ? currentProvider.model
               : loaded.providers.google.model,
           openai:
-            provider.provider === 'openai' && provider.model
-              ? provider.model
+            currentProvider.provider === 'openai' && currentProvider.model
+              ? currentProvider.model
               : loaded.providers.openai.model,
           anthropic:
-            provider.provider === 'anthropic' && provider.model
-              ? provider.model
+            currentProvider.provider === 'anthropic' && currentProvider.model
+              ? currentProvider.model
               : loaded.providers.anthropic.model,
           'openai-compatible':
-            provider.provider === 'openai-compatible' && provider.model
-              ? provider.model
+            currentProvider.provider === 'openai-compatible' && currentProvider.model
+              ? currentProvider.model
               : loaded.providers['openai-compatible'].model,
         });
         setCompatBaseUrl(
-          (provider.provider === 'openai-compatible' ? provider.baseUrl : undefined) ??
+          (currentProvider.provider === 'openai-compatible' ? currentProvider.baseUrl : undefined) ??
             loaded.providers['openai-compatible'].baseUrl ??
             ''
         );
         const initialCopilotDomain =
-          (provider.provider === 'copilot' ? provider.baseUrl : undefined) ??
+          (currentProvider.provider === 'copilot' ? currentProvider.baseUrl : undefined) ??
           loaded.providers.copilot.baseUrl ??
           '';
         setCopilotDomain(initialCopilotDomain);
@@ -315,10 +337,13 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
         setLoading(false);
 
         if (loaded.providers.copilot.ready) {
-          void loadCopilotModelCatalog(false, initialCopilotDomain);
+          void loadCopilot(false, initialCopilotDomain);
         }
-        if (loaded.providers.agy.ready || (provider.provider || loaded.activeProvider) === 'agy') {
-          void loadAgyModelCatalog(false);
+        if (
+          loaded.providers.agy.ready ||
+          (currentProvider.provider || loaded.activeProvider) === 'agy'
+        ) {
+          void loadAgy(false);
         }
       })
       .catch((err) => {
@@ -330,8 +355,6 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
     return () => {
       cancelled = true;
     };
-    // Load once on open so prop refreshes never wipe in-progress edits
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -339,7 +362,7 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
     let cancelled = false;
     let pollIntervalMs = Math.max(deviceFlow.interval || 5, 3) * 1000;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const flowDomain = deviceFlow.domain || copilotDomain.trim() || undefined;
+    const flowDomain = deviceFlow.domain || latestModalRef.current.copilotDomain.trim() || undefined;
 
     const tick = async () => {
       if (cancelled) return;
@@ -348,6 +371,11 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
         if (cancelled) return;
 
         if (res.status === 'complete' && res.settings && res.health) {
+          const {
+            models: currentModels,
+            onSaved: notifySaved,
+            loadCopilotModelCatalog: loadCopilot,
+          } = latestModalRef.current;
           setSettings(res.settings);
           setActiveProvider('copilot');
           const savedDomain = res.settings.providers.copilot.baseUrl || '';
@@ -358,19 +386,19 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
           setTestResult({
             ok: true,
             provider: 'copilot',
-            model: models.copilot,
+            model: currentModels.copilot,
             latencyMs: 0,
             message: `Signed in with GitHub Copilot${savedDomain ? ` (${savedDomain})` : ''}. Fetching available models…`,
           });
-          onSaved(
+          notifySaved(
             {
               provider: 'copilot',
-              model: models.copilot || res.settings.providers.copilot.model,
+              model: currentModels.copilot || res.settings.providers.copilot.model,
               baseUrl: savedDomain || undefined,
             },
             res.health
           );
-          void loadCopilotModelCatalog(true, savedDomain);
+          void loadCopilot(true, savedDomain);
           return;
         }
 
@@ -398,7 +426,6 @@ export function SettingsModal({ health, provider, onSaved, onClose }: SettingsMo
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deviceFlow]);
 
   async function handleStartDeviceFlow() {

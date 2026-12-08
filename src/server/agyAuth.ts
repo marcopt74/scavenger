@@ -57,7 +57,7 @@ export function resolveAgyBinary(): string | null {
   }
 
   if (
-    process.env.SCAVENGER_CONFIG_PATH?.trim() &&
+    (process.env.SCAVENGER_CONFIG_PATH?.trim() || process.env.VITEST) &&
     process.env.SCAVENGER_AGY_ALLOW_CLI_CHECK !== 'true'
   ) {
     return null;

@@ -126,7 +126,6 @@ async function runOnboardingTurnInternal(
   let turnCheckInQuestions: CheckInQuestion[] | undefined;
   let turnSuggestedNextSteps: SuggestedNextStep[] | undefined;
 
-  const recordVisual = (v: VisualArtifact) => visuals.push(v);
   const recordActivity = (a: ToolActivity) => {
     const idx = toolActivities.findIndex((existing) => existing.id === a.id);
     if (idx >= 0) toolActivities[idx] = a;

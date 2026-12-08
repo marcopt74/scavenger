@@ -1,25 +1,21 @@
 import { generateText } from 'ai';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type {
-  CopilotDeviceFlowPollResponse,
-  HealthInfo,
-  ProviderId,
-  TestConnectionResult,
+import {
+  PROVIDER_IDS,
+  type CopilotDeviceFlowPollResponse,
+  type ProviderId,
+  type TestConnectionResult,
 } from '../../shared/types.js';
 import { fetchAgyModels, startAgyLogin } from '../agyAuth.js';
-import {
-  DEFAULT_MODELS,
-  getConfiguredProviders,
-  getDefaultProviderSelection,
-  resolveLanguageModel,
-} from '../config.js';
+import { DEFAULT_MODELS, resolveLanguageModel } from '../config.js';
 import {
   fetchCopilotModels,
   normalizeGitHubDomain,
   pollCopilotDeviceFlow,
   startCopilotDeviceFlow,
 } from '../copilotAuth.js';
+import { buildHealthSnapshot } from '../health.js';
 import {
   getEffectiveApiKey,
   getEffectiveCopilotDomain,
@@ -27,17 +23,9 @@ import {
   getPublicSettings,
   updateStoredSettings,
 } from '../settingsStore.js';
-import { checkD2Available, isImageGenConfigured } from '../tools/visualTools.js';
+import { checkD2Available } from '../tools/visualTools.js';
 
-const providerIdEnum = z.enum([
-  'agy',
-  'copilot',
-  'google',
-  'openai',
-  'anthropic',
-  'openai-compatible',
-  'demo',
-]);
+const providerIdEnum = z.enum(PROVIDER_IDS);
 
 const httpUrlSchema = z
   .string()
@@ -125,28 +113,37 @@ const devicePollSchema = z.object({
   domain: copilotDomainSchema.optional(),
 });
 
-const testConnectionSchema = z.object({
-  provider: providerIdEnum,
-  model: z.string().max(160).optional(),
-  baseUrl: z.string().trim().max(240).optional(),
-  apiKey: z.string().max(512).optional(),
-});
+const testConnectionSchema = z
+  .object({
+    provider: providerIdEnum,
+    model: z.string().max(160).optional(),
+    baseUrl: z.string().trim().max(240).optional(),
+    apiKey: z.string().max(512).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.baseUrl) return;
+    if (data.provider === 'copilot') {
+      const check = copilotDomainSchema.safeParse(data.baseUrl);
+      if (!check.success) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['baseUrl'],
+          message: check.error.issues[0]?.message || 'Invalid GitHub domain.',
+        });
+      }
+    } else if (data.provider === 'openai-compatible') {
+      const check = httpUrlSchema.safeParse(data.baseUrl);
+      if (!check.success) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['baseUrl'],
+          message: check.error.issues[0]?.message || 'Base URL must be a valid http:// or https:// URL.',
+        });
+      }
+    }
+  });
 
 export const settingsRouter = new Hono();
-
-async function buildHealthSnapshot(): Promise<HealthInfo> {
-  const selection = getDefaultProviderSelection();
-  return {
-    ok: true,
-    defaultProvider: selection.provider,
-    defaultModel: selection.model || DEFAULT_MODELS[selection.provider],
-    defaultBaseUrl: selection.baseUrl,
-    configuredProviders: getConfiguredProviders(),
-    d2Available: await checkD2Available(),
-    imageGenAvailable: isImageGenConfigured(),
-    suggestedRepoPath: process.cwd(),
-  };
-}
 
 settingsRouter.get('/', async (c) => {
   const d2Available = await checkD2Available();
